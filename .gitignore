@@ -46,3 +46,6 @@ service/HYPE-watch/log/
 
 # Docs下面的log目录
 /docs/log
+
+# 资料检查的本地缓存
+/.cache/source-check/

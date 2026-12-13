@@ -19,3 +19,7 @@
 | [kl · 行情](https://github.com/suoha888/Trader-Archives/blob/main/laoemo/trades/data/klines.json) 和 [vol · 对应成交量](https://github.com/suoha888/Trader-Archives/blob/main/laoemo/trades/data/volumes.json) | 按品种和周期对齐。开仓前取截至汇总开仓时间已收盘的 K 线。15 分钟收盘价回看 24 小时，小时量对比此前 24 根中位数。固定仓位区间保留双币同步收盘序列。 |
 | [profile · 人物档案与补充原话](https://github.com/suoha888/Trader-Archives/blob/main/laoemo/data/老恶魔_人物档案与补充原话.md) | 核对上一轮回撤自述、公开展示结束时间和交割单补充。该档案与交易回放有共同来源。 |
 | [署名文章文字版](https://github.com/suoha888/Trader-Archives/blob/main/laoemo/data/老恶魔谈合约_完整全文.md) 和 [明细表](https://github.com/suoha888/Trader-Archives/blob/main/laoemo/data/老恶魔_15笔实盘明细.csv) | 辅助定位原文及核对汇总，和 PDF、逐笔数据分别去重。 |
+
+### 决策时点复盘
+
+[决策复算数据](../data/decision-review.json) 使用逐笔档案（tr）和上表行情（kl），成交量（vol）沿用前次核对的同版数据。decision-v1 以北京时间汇总开仓时间为观察上限，前 24 小时及 5 日变化分别按 96、480 根已收盘的 15 分钟线计算。11 笔可完整回看五天，最早的四笔缺少足够历史。前高取开仓前最近 18 或 30 根完整 4 小时线最高价，开仓后固定不动。表内时间戳为 K 线开始的毫秒数，正文用收盘时刻。前后一天的价格仅作同一时刻对照。双币持仓用已列成交累计数量乘同期收盘价，金额按美元线性价差估算，未计费用、滑点及资金费。本次沿用对话中的两篇帖文，未重新请求 X。

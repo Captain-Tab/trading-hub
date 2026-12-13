@@ -8,7 +8,7 @@ description: 根据交易员发言、公开帖子、成交记录和行情复盘�
 从项目根执行。按下列顺序读取对应规则。安全检查可独立运行，安全缓存只用于资料检查。生成、更新或预览先按下方说明开始计时。
 
 1. [资料安全](references/security.md) 与 [来源管理](references/sources.md)。按清单批量选读，核对既有成果的来源与计算口径，再按原始证据去重。
-2. [交易分析](references/analysis.md)。通读获准材料，提炼决策并与完整记录对照。
+2. [交易分析](references/analysis.md) 与 [交易决策分析](references/decision-analysis.md)。通读获准材料，还原交易，按决策时点检查七项问题。
 3. [写作与档案](references/writing.md)。按 [正式模板](templates/trading-dossier.md) 撰写或增量更新。
 4. [事实核验](references/verification.md)。独立反查证据和复算。修订后复查。
 5. [格式与交付](references/formatting.md)。检查结构和本地引用。通过后才交付。

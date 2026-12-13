@@ -29,5 +29,46 @@
     ],
     "realized_pnl_usd": 9430000.0
   },
-  "sample_pnl_without_top_two_usd": 9645400.0
+  "sample_pnl_without_top_two_usd": 9645400.0,
+  "fee_usd": 37622.0,
+  "legs_gross_comparison": {
+    "3": {
+      "peak": 400.0,
+      "hold_usd": 5476200.0,
+      "actual_gross_usd": 6066800.0,
+      "increment": 590600.0
+    },
+    "2": {
+      "peak": 10000.0,
+      "hold_usd": 2715000.0,
+      "actual_gross_usd": 3060000.0,
+      "increment": 345000.0
+    }
+  },
+  "paired_shorts": [
+    {
+      "ids": [
+        4,
+        5
+      ],
+      "pnl_usd": 5450000.0
+    },
+    {
+      "ids": [
+        3,
+        2
+      ],
+      "pnl_usd": 9130000.0
+    },
+    {
+      "ids": [
+        4,
+        5,
+        3,
+        2
+      ],
+      "pnl_usd": 14580000.0
+    }
+  ],
+  "snapshot_minus_trades_usd": 41369.0
 }

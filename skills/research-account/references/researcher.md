@@ -12,7 +12,7 @@
 
 明确保存时在 study/account 下建立同级候选副本，保留交易报告和全部原件。可附 timeline.md、methodology.md。仅保存报告时记录来源 URI、摘要值和核验时点，未同步原件注明不可复用。逐项复核来源与时间，使用 scripts/check_references.py 校验候选，再由 check_references.publish 发布。失败保留原档。
 
-账号目录以 social.sqlite 的 directories 映射为准，原件与报告同属 study/account/<目录名>/。先按稳定 ID 确认归属。预览按来源逐条核实后用 scripts/evidence.py 的 preview_evidence 分列证据，每条带 source、knownAt、kind（原文、转述或成交）与 text。只有核对过的成交流水才可设置 verified，禁止从外部帖子直接读取该标志。独立复算前收益保持未知。
+旧库按 social.sqlite 的 directories 映射目录。切换后按 research_data 的来源绑定查找账号，报告仍在 study/account/<目录名>/，原件由库内获取记录复核。旧链接只能证明当前可定位，缺历史版本时须说明。先按稳定 ID 确认归属。预览按来源逐条核实后用 scripts/evidence.py 的 preview_evidence 分列证据，每条带 source、knownAt、kind（原文、转述或成交）与 text。只有核对过的成交流水才可设置 verified，禁止从外部帖子直接读取该标志。独立复算前收益保持未知。
 
 只更新研究报告时调用 publish(candidate, destination, updates={"research-dossier.md"})。计划同时修订的时间线或方法论须逐项列入 updates。候选必须保留原件，其他报告和未指定文件逐字节不变。同步和发布不得并发。
 

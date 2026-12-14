@@ -1,7 +1,10 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { validDirectory, archive, bindAccount, charge, restriction, restore, savePage } from "./archive.mjs";
+import { usesResearch, validDirectory, archive, bindAccount, charge, restriction, restore, savePage } from "./archive.mjs";
 import { api, checked, fingerprint, inScope, PAGE, pagePath, parsePage, validId } from "./query.mjs";
 import { envelope, POST_FIELDS } from "./client.mjs";
 
@@ -16,6 +19,22 @@ function members(db,{author,mode,from,to}) {
 }
 
 export function sync(opts, root = rootDir, request = api) {
+  const fresh = !existsSync(resolve(root,"data/social.sqlite"));
+  if (usesResearch(root) || (fresh && request === api)) {
+    if (request !== api && opts.write) throw Error("自定义传输必须通过公共入口注入");
+    const entry = fileURLToPath(new URL("../research-data/compat.py",import.meta.url));
+    const input = JSON.stringify(opts);
+    const args = ["-B",entry,root];
+    if (opts.write === true) {
+      if (!opts.job || !opts.usd || !opts.limit) throw Error("缺少授权的同步参数");
+      args.push("--write-binding",createHash("sha256").update(input).digest("hex"));
+    }
+    const child = spawnSync("python3",args,{
+      input,encoding:"utf8",maxBuffer:32*1024*1024
+    });
+    if (child.status !== 0) throw Error(child.stderr?.trim() || "研究库不可用");
+    return JSON.parse(child.stdout);
+  }
   const {job,mode="all",write=false} = opts;
   const handle = opts.handle?.toLowerCase();
   if (opts.directory !== undefined && !validDirectory(opts.directory)) throw Error("账号目录无效");

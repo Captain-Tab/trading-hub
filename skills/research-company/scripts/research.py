@@ -90,6 +90,13 @@ def company_report(req,root):
 
 
 def social_event(root,event_id,version,as_of=None):
+    sys.path.insert(0,str(ROOT))
+    try:
+        from research_data.compat import selected, social_event as read_event
+        if selected(root):
+            return read_event(root,event_id,version,as_of)
+    finally:
+        sys.path.pop(0)
     db_path = root/"data/social.sqlite"
     if db_path.is_symlink() or db_path.parent.is_symlink():
         raise ValueError("无效索引")

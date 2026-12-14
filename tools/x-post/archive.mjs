@@ -62,7 +62,13 @@ export function bindAccount(root, db, handle, author, alias) {
   });
 }
 
+export function usesResearch(root) {
+  return ["research.active", "research.sqlite", "research.switching"].some(name =>
+    lstatSync(join(root,"data",name), {throwIfNoEntry:false}) !== undefined);
+}
+
 export function archive(root, write) {
+  if (usesResearch(root)) throw Error("研究库已接管，旧库入口已停用");
   const path = join(local(root, ["data"], write), "social.sqlite");
   if (existsSync(path) && !lstatSync(path).isFile()) throw Error("索引路径无效");
   const empty = !write && !existsSync(path);

@@ -1,11 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { copyFileSync, constants, existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
-import { validDirectory, local, restore, schemaV2, transaction } from "./archive.mjs";
+import { usesResearch, validDirectory, local, restore, schemaV2, transaction } from "./archive.mjs";
 import { validId } from "./query.mjs";
 
 // 仅用于已人工核对目录及来源清单的 v1 库。保留旧副本，提交后再独立核验和移出。
 export function migrateArchive(root, accounts, memberships) {
+  if (usesResearch(root)) throw Error("研究库已接管，旧库禁止迁移");
   const index = join(local(root,["data"],false),"social.sqlite");
   if (!lstatSync(index).isFile()) throw Error("索引路径无效");
   const db = new DatabaseSync(index);

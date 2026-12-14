@@ -22,7 +22,7 @@ def is_trade_file(path):
     return path.name == "trades.json" or path.name.endswith("-trades.json")
 
 
-def check_references(root: Path, trades=None) -> list[str]:
+def check_references(root: Path, trades=None, *, account=None) -> list[str]:
     if root.is_symlink() or not root.is_dir():
         return ["档案目录无效"]
     root = root.resolve()
@@ -42,17 +42,27 @@ def check_references(root: Path, trades=None) -> list[str]:
                     problems.append(f"研究档案缺少{title}")
             if not LINK.search(text):
                 problems.append("缺少来源链接")
-        problems.extend(check_document(root, report, trades if name == REPORT else None))
+        problems.extend(check_document(root, report, trades if name == REPORT else None, account=account))
     return problems
 
 
-def check_document(root, report, trades):
+def check_document(root, report, trades, *, account=None):
     problems = []
     for n, line in enumerate(body_lines(report.read_text(encoding="utf-8")), 1):
         for match in LINK.finditer(line):
             target = next(x for x in match.groups() if x is not None)
             try:
                 link = urlsplit(target)
+                post = re.fullmatch(r"https://(?:www\.)?(?:x|twitter)\.com/(?:i/web|[\w]+)/status/([0-9]{1,20})/?",link._replace(query="",fragment="").geturl())
+                if post and report.name in RESEARCH_FILES and root.parent.name=="account":
+                    sys.path.insert(0,str(Path(__file__).resolve().parents[3]))
+                    try:
+                        from research_data.compat import selected, resolve_link
+                        project=root.parents[2]
+                        if selected(project):
+                            resolve_link(project,account or root.name,post[1])
+                    finally:
+                        sys.path.pop(0)
                 if link.scheme in ("http", "https") or target.startswith("#"):
                     continue
                 relative = Path(unquote(link.path))
@@ -70,9 +80,9 @@ def check_document(root, report, trades):
     return problems
 
 
-def validate(root: Path) -> list[str]:
+def validate(root: Path, *, account=None) -> list[str]:
     trades = {}
-    issues = check_references(root, trades)
+    issues = check_references(root, trades, account=account)
     if issues or not (root / REPORT).is_file():
         return issues
     text = (root / REPORT).read_text(encoding="utf-8")
@@ -136,7 +146,7 @@ def publish(candidate: Path, destination: Path, *, updates=None) -> None:
         raise ValueError("候选目录须独立且与目标同级")
     if any(path.is_symlink() for path in candidate.rglob("*")):
         raise ValueError("候选档案不能含符号链接")
-    problems = validate(candidate)
+    problems = validate(candidate, account=destination.name)
     if problems:
         raise ValueError(problems)
     if not destination.exists():

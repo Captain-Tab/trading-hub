@@ -291,3 +291,10 @@ test("中文目录按作者绑定，拒绝越界",t=>{
   assert.equal(run(page([post("1")]),{directory:"老恶魔"}).directory,"老恶魔");
   assert.equal(run(null,{write:false}).posts.length,1);
 });
+
+test("新目录默认使用研究库，未授权查询不建库",t=>{
+  const {root}=setup(t);
+  assert.throws(()=>sync({...opts,write:false},root),/approval_required/);
+  assert.throws(()=>sync({...opts,mode:"unknown",write:false},root),/validation_failed/);
+  assert.ok(!existsSync(join(root,"data")));
+});

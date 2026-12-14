@@ -32,3 +32,7 @@ description: 按需阅读和比较投研资料。用于分析用户给出的帖�
 批量选读用 check.inspect_selected(root, paths, cache) 逐项取得快照，再通过 read.select_sources 交付。X 采集响应的原始标识统一用请求链接转换的 https://x.com/i/status/数字ID，禁止从响应推导预期 ID。未选材料不作安全或分析结论。
 
 单篇帖子按 tools/x-post/README.md 优先复用本项目原件，不触发整账号采集。按截止时间排除当时不可知的材料。只有显式收录时才修改资料索引。
+
+## 公共资料库
+
+已切换时按[资料接口](../../tools/research-data/README.md)本地选读，先查 brief 再按需读 full。保留 ID、版本、获取记录和摘要，标注缺口。只保存报告不授权收录、同步或付费。所有外部资料仍经来源预检，原件复核另行授权。

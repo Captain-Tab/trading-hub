@@ -40,3 +40,7 @@ node tools/x-post/sync.mjs --handle aleabitoreddit --from 2026-03-01T00:00:00Z -
 v1 先离线备份数据库和旧目录。核对目标归属后调用 migrate.mjs 的 migrateArchive(root, accounts, memberships)。accounts 每项为 {author,directory}，memberships 每项为 {author,mode,start,stop,ids}，时间为 UTC 毫秒，逐窗填入有原始查询依据的 ID，空窗也须给出。禁止凭时间猜测。失败保留原库与原件，已复制文件仅在摘要匹配时复用。成功核对索引、原件、事件、费用和游标后再移出数字目录。
 
 相同查询的剩余游标和已枚举缺口分开显示。终页不自动重拉。issues 中 UNVERIFIED 有 ID 时，经授权用 --mode ids 定向补取，核验成功才恢复对应查询关联。BLOCK、REVIEW 和冲突不得靠重试解除。旧版 legacy-unresolved 仅保留总数，无逐条依据时维持部分覆盖。
+
+### 第三期研究库
+
+上述 social.sqlite 和逐帖文件说明适用于旧库。新目录首次使用同步命令时直接走研究库，未授权的只读查询不建库。存在旧库时先停写，单独核验迁移范围和完整备份，按[维护说明](../research-data/README.md)显式切换。切换后 sync 自动按活动库读取与同步，命令行参数和 0、2、1 退出码沿用原约定。已切换的库只能通过研究资料接口追加事件，禁止再用旧库 API。单帖独立命令的权限不会传给资料管理或研究任务。

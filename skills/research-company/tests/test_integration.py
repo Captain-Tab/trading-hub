@@ -45,6 +45,7 @@ class Integration(fixtures.unittest.TestCase):
         self.assertFalse(list(self.root.iterdir()))
         result = run(req,self.root)
         self.assertFalse((self.root/"data/social.sqlite").exists())
+        self.assertFalse((self.root/"data/research.sqlite").exists())
         self.assertEqual(preview["metrics"],result["metrics"])
         self.assertEqual(result["metrics"]["metrics"]["revenueGrowth"]["value"],"0.2")
         self.assertTrue((self.root/result["path"]).exists())

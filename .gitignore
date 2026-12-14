@@ -52,6 +52,9 @@ service/HYPE-watch/log/
 
 # 本地投研索引及采集原件
 /data/*.sqlite*
+/data/research.active
+/data/research.switching
+/archive/
 /study/account/*/origin/x/
 
 # Python 本地字节码

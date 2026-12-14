@@ -99,6 +99,7 @@ class Reports(unittest.TestCase):
         self.assertEqual(validate(self.live),[])
         self.assertFalse((self.live/"origin").exists())
         self.assertFalse((self.base/"data/social.sqlite").exists())
+        self.assertFalse((self.base/"data/research.sqlite").exists())
 
     def test_s07_create(self):
         sources = {}

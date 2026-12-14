@@ -124,3 +124,7 @@ data/social.sqlite: OK
 | 仅保存且新增共识 | 保存引用、摘要、核验时间及不可复用标记，不收录外部记录 |
 
 参照 suoha-serenity-skill 的 scripts/serenity_lens.py 对共识来源的核对，以及 trade-analysis 的 packages/intelligence-core/src/scoring/score-evidence.ts 按发布者区分佐证的做法。仅静态阅读。这里的离线校验不能证明两个不同地址背后的所有者独立，仍需核对发布者和原文。中文目录测试使用临时库，不曾将真实老恶魔档案绑定到推测的 X 账号。
+
+## 第三期离线复验补充
+
+本文原始证据使用旧库。切换后复制完整运行包时须包含 research_data/、tools/、skills/ 和相应研究库、活动标记及附件。按[维护说明](../../tools/research-data/README.md)隔离恢复，不得混入旧快照。使用 `python3 -B -m unittest -v research_data.tests.test_migration.Scenarios.test_case_03`，核对合成事件原件与本文保留的七个交易日实测行情复算结果。

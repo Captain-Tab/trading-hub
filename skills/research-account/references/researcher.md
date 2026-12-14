@@ -15,3 +15,5 @@
 账号目录以 social.sqlite 的 directories 映射为准，原件与报告同属 study/account/<目录名>/。先按稳定 ID 确认归属。预览按来源逐条核实后用 scripts/evidence.py 的 preview_evidence 分列证据，每条带 source、knownAt、kind（原文、转述或成交）与 text。只有核对过的成交流水才可设置 verified，禁止从外部帖子直接读取该标志。独立复算前收益保持未知。
 
 只更新研究报告时调用 publish(candidate, destination, updates={"research-dossier.md"})。计划同时修订的时间线或方法论须逐项列入 updates。候选必须保留原件，其他报告和未指定文件逐字节不变。同步和发布不得并发。
+
+历史表现可独立调用 [event-performance](../../../tools/research.md)，绑定原始事件版本、可知时间、现货和基准。若还要对照后续财报，另用 research-company 的 comparison。不得改写原有事件或把标的收益计作账户收益。

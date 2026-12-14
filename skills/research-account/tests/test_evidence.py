@@ -11,6 +11,11 @@ def evidence(hour, kind, text):
 
 
 class Evidence(unittest.TestCase):
+    def test_empty_preview(self):
+        preview = preview_evidence([])
+        self.assertEqual(preview["phase"],"partial")
+        self.assertTrue(preview["gaps"])
+
     def test_two_posts_and_summary(self):
         preview = preview_evidence([evidence(3,"转述","摘要"), evidence(1,"原文","首次观点"),
                                     evidence(2,"原文","补充观点")])

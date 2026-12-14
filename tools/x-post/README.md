@@ -35,7 +35,7 @@ node tools/x-post/sync.mjs --handle aleabitoreddit --from 2026-03-01T00:00:00Z -
 
 ### 账号与补缺
 
-首次同步可用 `--directory serenity` 指定未占用目录名（小写字母、数字、下划线或短横线），默认取小写 handle。后续查询仍用 X 的 handle，按 author 复用 directories 绑定。改名后用新 handle 解析同一稳定 ID 时继续使用原目录。冲突时停止。账号同步、迁移和档案发布须串行。
+首次同步可用 `--directory serenity` 指定未占用目录名（1 至 64 个常用汉字、小写英文字母、数字、下划线或短横线），默认取小写 handle。后续查询仍用 X 的 handle，按 author 复用 directories 绑定。改名后用新 handle 解析同一稳定 ID 时继续使用原目录。冲突时停止。账号同步、迁移和档案发布须串行。
 
 v1 先离线备份数据库和旧目录。核对目标归属后调用 migrate.mjs 的 migrateArchive(root, accounts, memberships)。accounts 每项为 {author,directory}，memberships 每项为 {author,mode,start,stop,ids}，时间为 UTC 毫秒，逐窗填入有原始查询依据的 ID，空窗也须给出。禁止凭时间猜测。失败保留原库与原件，已复制文件仅在摘要匹配时复用。成功核对索引、原件、事件、费用和游标后再移出数字目录。
 

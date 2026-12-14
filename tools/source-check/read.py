@@ -17,6 +17,11 @@ def unique_object(pairs):
 
 
 def deliver(snapshot, post_id=None, review=None, *, search=None):
+    result = read_verified(snapshot, post_id, review, search=search)
+    return {**result, "phase": "partial" if result["text"] is None else "complete"}
+
+
+def read_verified(snapshot, post_id=None, review=None, *, search=None):
     if not isinstance(snapshot, Snapshot):
         return {"text": None, "error": "unverified-input"}
     item = snapshot.record()
@@ -125,7 +130,7 @@ def main():
         if cache.failed:
             result["warning"] = "cache-unavailable"
     except (ValueError, OSError):
-        result = {"text": None, "error": "unverified-input"}
+        result = {"text": None, "error": "unverified-input", "phase":"partial"}
     print(json.dumps(result, ensure_ascii=False))
     return int(result["text"] is None)
 

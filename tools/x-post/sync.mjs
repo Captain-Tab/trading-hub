@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { archive, bindAccount, charge, restriction, restore, savePage } from "./archive.mjs";
+import { validDirectory, archive, bindAccount, charge, restriction, restore, savePage } from "./archive.mjs";
 import { api, checked, fingerprint, inScope, PAGE, pagePath, parsePage, validId } from "./query.mjs";
 import { envelope, POST_FIELDS } from "./client.mjs";
 
@@ -18,7 +18,7 @@ function members(db,{author,mode,from,to}) {
 export function sync(opts, root = rootDir, request = api) {
   const {job,mode="all",write=false} = opts;
   const handle = opts.handle?.toLowerCase();
-  if (opts.directory !== undefined && !/^[a-z0-9_-]{1,64}$/.test(opts.directory)) throw Error("账号目录无效");
+  if (opts.directory !== undefined && !validDirectory(opts.directory)) throw Error("账号目录无效");
   if (!modes.includes(mode) || !/^[a-zA-Z0-9_]{1,15}$/.test(handle || "")) throw Error("账号或模式无效");
   const from = Date.parse(opts.from);
   const to = Date.parse(opts.to);
@@ -44,12 +44,12 @@ export function sync(opts, root = rootDir, request = api) {
     }
     result.author = author;
     result.directory ??= saved.directory;
-    if (mode === "user") return result;
+    if (mode === "user") return {...result,phase:"complete"};
     const scope = {mode,author,from,to,handle};
     if (mode === "counts") {
       const reply = fetch(pagePath(scope),"0.010");
       if (!Number.isSafeInteger(reply.meta?.total_tweet_count) || reply.errors?.length) throw Error("计数不可用");
-      return {...result,count:reply.meta.total_tweet_count,partial:!!reply.meta.next_token};
+      return {...result,count:reply.meta.total_tweet_count,phase:reply.meta.next_token?"partial":"complete",partial:!!reply.meta.next_token};
     }
     const ids = [...new Set(opts.ids?.split(",") || [])];
     if (mode === "ids") {
@@ -133,7 +133,7 @@ export function sync(opts, root = rootDir, request = api) {
     }
     if (mode === "ids") result.gaps = ids.length-result.posts.length;
     result.partial = !!(result.gaps || result.incomplete || result.issues.length);
-    return result;
+    return {...result,phase:result.partial?"partial":"complete"};
   } finally {
     db.close();
   }

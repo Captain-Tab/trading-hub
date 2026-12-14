@@ -1,0 +1,605 @@
+{
+  "instrument": "NASDAQ:MU:STOCK:USD",
+  "cutoff": "2026-03-20T00:00:00Z",
+  "period": 3,
+  "valuation": {
+    "period": "NTM",
+    "currency": "USD",
+    "method": "PE",
+    "cases": {
+      "bear": {
+        "revenue": 70000000000,
+        "margin": 0.3,
+        "multiple": 8,
+        "dilution": 0.02
+      },
+      "base": {
+        "revenue": 95440000000,
+        "margin": 0.45,
+        "multiple": 10,
+        "dilution": 0.02
+      },
+      "bull": {
+        "revenue": 110000000000,
+        "margin": 0.55,
+        "multiple": 12,
+        "dilution": 0.02
+      }
+    }
+  },
+  "inputs": {
+    "NASDAQ:MU:STOCK:USD": {
+      "market": {
+        "sourceData": {
+          "instrument": "NASDAQ:MU:STOCK:USD",
+          "source": "https://www.quiverquant.com/stock/MU/historical-prices/",
+          "adjustment": "close",
+          "rows": [
+            [
+              "2026-03-10",
+              394.01,
+              415.31,
+              393.64,
+              403.11
+            ],
+            [
+              "2026-03-11",
+              410.77,
+              422.75,
+              405.79,
+              418.69
+            ],
+            [
+              "2026-03-12",
+              410,
+              413.73,
+              396.67,
+              405.35
+            ],
+            [
+              "2026-03-13",
+              413.75,
+              429.35,
+              413,
+              426.13
+            ],
+            [
+              "2026-03-16",
+              446.16,
+              454.86,
+              437.75,
+              441.8
+            ],
+            [
+              "2026-03-17",
+              452.54,
+              462.73,
+              445.14,
+              461.69
+            ],
+            [
+              "2026-03-18",
+              464.76,
+              471.34,
+              458.3,
+              461.73
+            ],
+            [
+              "2026-03-19",
+              424.97,
+              457.22,
+              421.11,
+              444.27
+            ]
+          ]
+        }
+      },
+      "company": {
+        "sourceData": {
+          "cik": 723125,
+          "filings": [
+            {
+              "accession": "0000723125-26-000006",
+              "form": "10-Q",
+              "items": "",
+              "knownAt": "2026-03-18T23:00:06.000Z",
+              "period": "2026-02-26",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312526000006/mu-20260226.htm",
+              "values": {
+                "assetsCurrent": {
+                  "start": null,
+                  "tag": "AssetsCurrent",
+                  "unit": "USD",
+                  "value": 41413000000
+                },
+                "capexYtd": {
+                  "start": "2025-08-29",
+                  "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+                  "unit": "USD",
+                  "value": 11776000000
+                },
+                "cash": {
+                  "start": null,
+                  "tag": "CashAndCashEquivalentsAtCarryingValue",
+                  "unit": "USD",
+                  "value": 13908000000
+                },
+                "cashFlowYtd": {
+                  "start": "2025-08-29",
+                  "tag": "NetCashProvidedByUsedInOperatingActivities",
+                  "unit": "USD",
+                  "value": 20314000000
+                },
+                "debt": {
+                  "start": null,
+                  "tag": "LongTermDebtAndCapitalLeaseObligations",
+                  "unit": "USD",
+                  "value": 9557000000
+                },
+                "grossProfit": {
+                  "start": "2025-11-28",
+                  "tag": "GrossProfit",
+                  "unit": "USD",
+                  "value": 17755000000
+                },
+                "liabilitiesCurrent": {
+                  "start": null,
+                  "tag": "LiabilitiesCurrent",
+                  "unit": "USD",
+                  "value": 14296000000
+                },
+                "netIncome": {
+                  "start": "2025-11-28",
+                  "tag": "NetIncomeLoss",
+                  "unit": "USD",
+                  "value": 13785000000
+                },
+                "operatingIncome": {
+                  "start": "2025-11-28",
+                  "tag": "OperatingIncomeLoss",
+                  "unit": "USD",
+                  "value": 16135000000
+                },
+                "revenue": {
+                  "start": "2025-11-28",
+                  "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+                  "unit": "USD",
+                  "value": 23860000000
+                },
+                "shares": {
+                  "start": null,
+                  "tag": "CommonStockSharesOutstanding",
+                  "unit": "shares",
+                  "value": 1128000000
+                }
+              }
+            },
+            {
+              "accession": "0000723125-26-000004",
+              "form": "8-K",
+              "items": "2.02,9.01",
+              "knownAt": "2026-03-18T20:02:14.000Z",
+              "period": "2026-03-18",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312526000004/mu-20260318.htm",
+              "values": {}
+            },
+            {
+              "accession": "0001104659-26-005366",
+              "form": "8-K",
+              "items": "5.03,5.07,9.01",
+              "knownAt": "2026-01-21T21:05:37.000Z",
+              "period": "2026-01-15",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000110465926005366/tm263707d1_8k.htm",
+              "values": {}
+            },
+            {
+              "accession": "0000723125-25-000046",
+              "form": "10-Q",
+              "items": "",
+              "knownAt": "2025-12-17T23:47:44.000Z",
+              "period": "2025-11-27",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312525000046/mu-20251127.htm",
+              "values": {
+                "assetsCurrent": {
+                  "start": null,
+                  "tag": "AssetsCurrent",
+                  "unit": "USD",
+                  "value": 29665000000
+                },
+                "capexYtd": {
+                  "start": "2025-08-29",
+                  "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+                  "unit": "USD",
+                  "value": 5389000000
+                },
+                "cash": {
+                  "start": null,
+                  "tag": "CashAndCashEquivalentsAtCarryingValue",
+                  "unit": "USD",
+                  "value": 9731000000
+                },
+                "cashFlowYtd": {
+                  "start": "2025-08-29",
+                  "tag": "NetCashProvidedByUsedInOperatingActivities",
+                  "unit": "USD",
+                  "value": 8411000000
+                },
+                "debt": {
+                  "start": null,
+                  "tag": "LongTermDebtAndCapitalLeaseObligations",
+                  "unit": "USD",
+                  "value": 11187000000
+                },
+                "grossProfit": {
+                  "start": "2025-08-29",
+                  "tag": "GrossProfit",
+                  "unit": "USD",
+                  "value": 7646000000
+                },
+                "liabilitiesCurrent": {
+                  "start": null,
+                  "tag": "LiabilitiesCurrent",
+                  "unit": "USD",
+                  "value": 12060000000
+                },
+                "netIncome": {
+                  "start": "2025-08-29",
+                  "tag": "NetIncomeLoss",
+                  "unit": "USD",
+                  "value": 5240000000
+                },
+                "operatingIncome": {
+                  "start": "2025-08-29",
+                  "tag": "OperatingIncomeLoss",
+                  "unit": "USD",
+                  "value": 6136000000
+                },
+                "revenue": {
+                  "start": "2025-08-29",
+                  "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+                  "unit": "USD",
+                  "value": 13643000000
+                },
+                "shares": {
+                  "start": null,
+                  "tag": "CommonStockSharesOutstanding",
+                  "unit": "shares",
+                  "value": 1126000000
+                }
+              }
+            },
+            {
+              "accession": "0000723125-25-000044",
+              "form": "8-K",
+              "items": "2.02,9.01",
+              "knownAt": "2025-12-17T21:03:26.000Z",
+              "period": "2025-12-17",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312525000044/mu-20251217.htm",
+              "values": {}
+            },
+            {
+              "accession": "0001104659-25-101237",
+              "form": "8-K",
+              "items": "5.02,9.01",
+              "knownAt": "2025-10-21T20:09:06.000Z",
+              "period": "2025-10-15",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000110465925101237/tm2529116d1_8k.htm",
+              "values": {}
+            },
+            {
+              "accession": "0000723125-25-000028",
+              "form": "10-K",
+              "items": "",
+              "knownAt": "2025-10-03T18:42:25.000Z",
+              "period": "2025-08-28",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312525000028/mu-20250828.htm",
+              "values": {
+                "assetsCurrent": {
+                  "start": null,
+                  "tag": "AssetsCurrent",
+                  "unit": "USD",
+                  "value": 28841000000
+                },
+                "capexYtd": {
+                  "start": "2024-08-30",
+                  "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+                  "unit": "USD",
+                  "value": 15857000000
+                },
+                "cash": {
+                  "start": null,
+                  "tag": "CashAndCashEquivalentsAtCarryingValue",
+                  "unit": "USD",
+                  "value": 9642000000
+                },
+                "cashFlowYtd": {
+                  "start": "2024-08-30",
+                  "tag": "NetCashProvidedByUsedInOperatingActivities",
+                  "unit": "USD",
+                  "value": 17525000000
+                },
+                "debt": {
+                  "start": null,
+                  "tag": "LongTermDebtAndCapitalLeaseObligations",
+                  "unit": "USD",
+                  "value": 14017000000
+                },
+                "grossProfit": {
+                  "start": "2024-08-30",
+                  "tag": "GrossProfit",
+                  "unit": "USD",
+                  "value": 14873000000
+                },
+                "liabilitiesCurrent": {
+                  "start": null,
+                  "tag": "LiabilitiesCurrent",
+                  "unit": "USD",
+                  "value": 11454000000
+                },
+                "netIncome": {
+                  "start": "2024-08-30",
+                  "tag": "NetIncomeLoss",
+                  "unit": "USD",
+                  "value": 8539000000
+                },
+                "operatingIncome": {
+                  "start": "2024-08-30",
+                  "tag": "OperatingIncomeLoss",
+                  "unit": "USD",
+                  "value": 9770000000
+                },
+                "revenue": {
+                  "start": "2024-08-30",
+                  "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+                  "unit": "USD",
+                  "value": 37378000000
+                },
+                "shares": {
+                  "start": null,
+                  "tag": "CommonStockSharesOutstanding",
+                  "unit": "shares",
+                  "value": 1122000000
+                }
+              }
+            },
+            {
+              "accession": "0000723125-25-000024",
+              "form": "8-K",
+              "items": "2.02,9.01",
+              "knownAt": "2025-09-23T20:02:28.000Z",
+              "period": "2025-09-23",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312525000024/mu-20250923.htm",
+              "values": {}
+            },
+            {
+              "accession": "0001104659-25-075940",
+              "form": "8-K",
+              "items": "7.01,9.01",
+              "knownAt": "2025-08-11T12:05:18.000Z",
+              "period": "2025-08-11",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000110465925075940/tm2522933d1_8k.htm",
+              "values": {}
+            },
+            {
+              "accession": "0001104659-25-069019",
+              "form": "8-K",
+              "items": "5.03,9.01",
+              "knownAt": "2025-07-18T20:05:39.000Z",
+              "period": "2025-07-17",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000110465925069019/tm2521153d1_8k.htm",
+              "values": {}
+            },
+            {
+              "accession": "0000723125-25-000021",
+              "form": "10-Q",
+              "items": "",
+              "knownAt": "2025-06-25T22:50:42.000Z",
+              "period": "2025-05-29",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312525000021/mu-20250529.htm",
+              "values": {
+                "assetsCurrent": {
+                  "start": null,
+                  "tag": "AssetsCurrent",
+                  "unit": "USD",
+                  "value": 27919000000
+                },
+                "capexYtd": {
+                  "start": "2024-08-30",
+                  "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+                  "unit": "USD",
+                  "value": 10199000000
+                },
+                "cash": {
+                  "start": null,
+                  "tag": "CashAndCashEquivalentsAtCarryingValue",
+                  "unit": "USD",
+                  "value": 10163000000
+                },
+                "cashFlowYtd": {
+                  "start": "2024-08-30",
+                  "tag": "NetCashProvidedByUsedInOperatingActivities",
+                  "unit": "USD",
+                  "value": 11795000000
+                },
+                "debt": {
+                  "start": null,
+                  "tag": "LongTermDebtAndCapitalLeaseObligations",
+                  "unit": "USD",
+                  "value": 15003000000
+                },
+                "grossProfit": {
+                  "start": "2025-02-28",
+                  "tag": "GrossProfit",
+                  "unit": "USD",
+                  "value": 3508000000
+                },
+                "liabilitiesCurrent": {
+                  "start": null,
+                  "tag": "LiabilitiesCurrent",
+                  "unit": "USD",
+                  "value": 10135000000
+                },
+                "netIncome": {
+                  "start": "2025-02-28",
+                  "tag": "NetIncomeLoss",
+                  "unit": "USD",
+                  "value": 1885000000
+                },
+                "operatingIncome": {
+                  "start": "2025-02-28",
+                  "tag": "OperatingIncomeLoss",
+                  "unit": "USD",
+                  "value": 2169000000
+                },
+                "revenue": {
+                  "start": "2025-02-28",
+                  "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+                  "unit": "USD",
+                  "value": 9301000000
+                },
+                "shares": {
+                  "start": null,
+                  "tag": "CommonStockSharesOutstanding",
+                  "unit": "shares",
+                  "value": 1119000000
+                }
+              }
+            },
+            {
+              "accession": "0000723125-25-000019",
+              "form": "8-K",
+              "items": "2.02,9.01",
+              "knownAt": "2025-06-25T20:03:10.000Z",
+              "period": "2025-06-25",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312525000019/mu-20250625.htm",
+              "values": {}
+            },
+            {
+              "accession": "0001104659-25-058741",
+              "form": "8-K",
+              "items": "8.01,9.01",
+              "knownAt": "2025-06-12T12:40:40.000Z",
+              "period": "2025-06-11",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000110465925058741/tm2517778d1_8k.htm",
+              "values": {}
+            },
+            {
+              "accession": "0001104659-25-041201",
+              "form": "8-K",
+              "items": "1.01,2.03,8.01,9.01",
+              "knownAt": "2025-04-29T20:04:16.000Z",
+              "period": "2025-04-24",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000110465925041201/tm2513434d1_8k.htm",
+              "values": {}
+            },
+            {
+              "accession": "0000723125-25-000009",
+              "form": "10-Q",
+              "items": "",
+              "knownAt": "2025-03-20T23:20:23.000Z",
+              "period": "2025-02-27",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312525000009/mu-20250227.htm",
+              "values": {
+                "assetsCurrent": {
+                  "start": null,
+                  "tag": "AssetsCurrent",
+                  "unit": "USD",
+                  "value": 24689000000
+                },
+                "capexYtd": {
+                  "start": "2024-08-30",
+                  "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+                  "unit": "USD",
+                  "value": 7261000000
+                },
+                "cash": {
+                  "start": null,
+                  "tag": "CashAndCashEquivalentsAtCarryingValue",
+                  "unit": "USD",
+                  "value": 7552000000
+                },
+                "cashFlowYtd": {
+                  "start": "2024-08-30",
+                  "tag": "NetCashProvidedByUsedInOperatingActivities",
+                  "unit": "USD",
+                  "value": 7186000000
+                },
+                "debt": {
+                  "start": null,
+                  "tag": "LongTermDebtAndCapitalLeaseObligations",
+                  "unit": "USD",
+                  "value": 13851000000
+                },
+                "grossProfit": {
+                  "start": "2024-11-29",
+                  "tag": "GrossProfit",
+                  "unit": "USD",
+                  "value": 2963000000
+                },
+                "liabilitiesCurrent": {
+                  "start": null,
+                  "tag": "LiabilitiesCurrent",
+                  "unit": "USD",
+                  "value": 7877000000
+                },
+                "netIncome": {
+                  "start": "2024-11-29",
+                  "tag": "NetIncomeLoss",
+                  "unit": "USD",
+                  "value": 1583000000
+                },
+                "operatingIncome": {
+                  "start": "2024-11-29",
+                  "tag": "OperatingIncomeLoss",
+                  "unit": "USD",
+                  "value": 1773000000
+                },
+                "revenue": {
+                  "start": "2024-11-29",
+                  "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+                  "unit": "USD",
+                  "value": 8053000000
+                },
+                "shares": {
+                  "start": null,
+                  "tag": "CommonStockSharesOutstanding",
+                  "unit": "shares",
+                  "value": 1118000000
+                }
+              }
+            },
+            {
+              "accession": "0000723125-25-000006",
+              "form": "8-K",
+              "items": "2.02,9.01",
+              "knownAt": "2025-03-20T20:00:55.000Z",
+              "period": "2025-03-20",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312525000006/mu-20250320.htm",
+              "values": {}
+            },
+            {
+              "accession": "0001104659-25-022973",
+              "form": "8-K",
+              "items": "1.01,1.02,2.03",
+              "knownAt": "2025-03-12T20:05:43.000Z",
+              "period": "2025-03-12",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000110465925022973/tm258936d1_8k.htm",
+              "values": {}
+            },
+            {
+              "accession": "0001104659-25-020878",
+              "form": "8-K",
+              "items": "5.02,9.01",
+              "knownAt": "2025-03-05T21:10:13.000Z",
+              "period": "2025-03-05",
+              "source": "https://www.sec.gov/Archives/edgar/data/723125/000110465925020878/tm258327d1_8k.htm",
+              "values": {}
+            }
+          ],
+          "instrument": "NASDAQ:MU:STOCK:USD",
+          "name": "MICRON TECHNOLOGY INC"
+        }
+      }
+    }
+  }
+}

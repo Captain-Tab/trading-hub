@@ -7,10 +7,14 @@ import { checked, inScope, validId } from "./query.mjs";
 
 const hash = s => createHash("sha256").update(s).digest("hex");
 
+export function validDirectory(name) {
+  return typeof name === "string" && /^[a-z0-9_\-\u4e00-\u9fff]{1,64}$/u.test(name);
+}
+
 export function local(root, parts, create) {
   let path = root;
   for (const part of parts) {
-    if (!/^[a-zA-Z0-9_-]+$/.test(part)) throw Error("归档路径无效");
+    if (!validDirectory(part)) throw Error("归档路径无效");
     path = join(path, part);
     if (create && !existsSync(path)) mkdirSync(path, {mode:0o700});
     if (existsSync(path) && !lstatSync(path).isDirectory()) throw Error("归档目录无效");
@@ -44,6 +48,7 @@ export function bindAccount(root, db, handle, author, alias) {
   return transaction(db, () => {
     const existing = db.prepare("SELECT directory FROM directories WHERE author=?").get(author);
     const directory = existing?.directory ?? alias ?? handle.toLowerCase();
+    if (!validDirectory(directory)) throw Error("账号目录无效");
     if (alias && alias !== directory) throw Error("账号已有不同目录");
     if (!existing) {
       const path = local(root,["study","account",directory],false);
@@ -196,13 +201,26 @@ export function appendEvent(root, db, event) {
   if (!id || !subject || !claim || !type || !(Date.parse(occurredAt) <= known) ||
       !Array.isArray(evidenceIds) || !evidenceIds.length) throw Error("事件信息不足");
   return transaction(db, () => {
-    const last = db.prepare("SELECT version,knownAt FROM events WHERE id=? ORDER BY version DESC LIMIT 1").get(id);
+    const last = db.prepare("SELECT version,knownAt,payload FROM events WHERE id=? ORDER BY version DESC LIMIT 1").get(id);
     if (version !== (last?.version || 0)+1 || (last && last.knownAt > known)) throw Error("事件版本冲突");
+    let author = event.author;
+    const previous = last && JSON.parse(last.payload);
+    if (previous) {
+      author ??= previous.author;
+      for (const id of previous.evidenceIds) {
+        const prior = db.prepare("SELECT author FROM posts WHERE id=?").get(id);
+        if (!prior || (author != null && prior.author !== author) ||
+            (previous.author != null && previous.author !== prior.author)) throw Error("前版事件作者不一致");
+        author = prior.author;
+      }
+    }
     for (const ref of evidenceIds) {
       const row = db.prepare("SELECT * FROM posts WHERE id=?").get(ref);
       if (!row || row.published > known || !restore(root,db,row)) throw Error("事件证据缺失或时间错误");
+      author ??= row.author;
+      if (author !== row.author) throw Error("事件作者不一致");
     }
     db.prepare("INSERT INTO events VALUES(?,?,?,?)").run(id,version,known,
-      JSON.stringify({...event,previousVersion:last?.version ?? null}));
+      JSON.stringify({...event,author,previousVersion:last?.version ?? null}));
   });
 }

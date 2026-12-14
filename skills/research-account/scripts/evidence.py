@@ -13,4 +13,6 @@ def preview_evidence(records):
             fills.append(item)
         else:
             timeline.append(item)
-    return {"timeline": timeline, "fills": fills, "profit": None}
+    gaps = [] if timeline or fills else ["缺少账号证据"]
+    return {"phase": "partial" if gaps else "complete", "gaps": gaps,
+            "timeline": timeline, "fills": fills, "profit": None}

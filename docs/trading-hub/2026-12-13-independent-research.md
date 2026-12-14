@@ -51,7 +51,7 @@ source-check                   market-analysis                  financial-metric
 
 ## 2. Tool 输入、输出与失败处理
 
-当前顶层已有两个工具目录。下表中的其他六项为二期开发单元，名称表达职责，尚无可调用实现。每个工具都应有独立输入样例、成功输出、失败输出及离线测试，便于多个 Skill 共用。
+一期两个资料工具和二期六个研究工具现均有本地入口。二期的调用方式见[工具说明](../../tools/research.md)，真实样本见 [MU 公司研究与历史复查](../../study/company/NASDAQ-MU-STOCK-USD/research.md)。
 
 | Tool | 现状与功能 | 主要输入 | 可复用输出 | 无法完成时 |
 |---|---|---|---|---|

@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { copyFileSync, constants, existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
-import { local, restore, schemaV2, transaction } from "./archive.mjs";
+import { validDirectory, local, restore, schemaV2, transaction } from "./archive.mjs";
 import { validId } from "./query.mjs";
 
 // 仅用于已人工核对目录及来源清单的 v1 库。保留旧副本，提交后再独立核验和移出。
@@ -14,7 +14,7 @@ export function migrateArchive(root, accounts, memberships) {
       if (db.prepare("PRAGMA user_version").get().user_version !== 1) throw Error("只接受 v1");
       db.exec(schemaV2);
       for (const {author,directory} of accounts) {
-        if (!validId(author) || !/^[a-z0-9_-]{1,64}$/.test(directory) || directory === author ||
+        if (!validId(author) || !validDirectory(directory) || directory === author ||
             !db.prepare("SELECT 1 FROM accounts WHERE author=?").get(author)) throw Error("账号映射无效");
         db.prepare("INSERT INTO directories VALUES(?,?)").run(author,directory);
       }

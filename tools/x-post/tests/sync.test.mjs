@@ -106,7 +106,13 @@ test("01-6 事件版本、证据与可知时间",t=>{
   const db=archive(root,true);
   const e={id:"a",version:1,knownAt:from,occurredAt:from,evidenceIds:["1"],subject:"MU",claim:"example",type:"mention"};
   appendEvent(root,db,e);
+  assert.equal(JSON.parse(db.prepare("SELECT payload FROM events").get().payload).author,"123");
+  assert.throws(()=>appendEvent(root,db,{...e,version:2,author:"456"}),/作者/);
   assert.throws(()=>appendEvent(root,db,e));
+  const legacy={...e,evidenceIds:["1","2"]};
+  db.prepare("UPDATE events SET payload=?").run(JSON.stringify(legacy));
+  db.exec("INSERT INTO posts(id,author) VALUES('2','456')");
+  assert.throws(()=>appendEvent(root,db,{...e,version:2}),/前版事件作者/);
   assert.throws(()=>appendEvent(root,db,{...e,version:2,evidenceIds:["5"]}));
   db.close();
 });
@@ -268,11 +274,20 @@ test("v1 迁移清单缺失时回滚，补齐后按原摘要复用",async t=>{
   db.exec("DROP TABLE directories; DROP TABLE membership; DROP TABLE omissions; DROP TABLE fingerprints; PRAGMA user_version=1");
   db.close();
   renameSync(join(root,"study/account/demo"),join(root,"study/account/123"));
-  const accounts=[{author:"123",directory:"demo"}];
+  const accounts=[{author:"123",directory:"老恶魔"}];
   const list=[{author:"123",mode:"all",start:Date.parse(from),stop:Date.parse(to),ids:["1"]}];
   assert.throws(()=>migrateArchive(root,accounts,[]),/清单/);
   assert.throws(()=>archive(root,false),/版本/);
   migrateArchive(root,accounts,list);
-  assert.deepEqual(run(null,{write:false}).posts,original.posts);
+  const replay=run(null,{write:false,directory:"老恶魔"});
+  assert.equal(replay.phase,"complete");
+  assert.deepEqual(replay.posts,original.posts);
   assert.throws(()=>migrateArchive(root,accounts,list),/只接受 v1/);
+});
+
+test("中文目录按作者绑定，拒绝越界",t=>{
+  const {run}=setup(t);
+  assert.throws(()=>run(null,{directory:"老恶魔/.."}),/目录无效/);
+  assert.equal(run(page([post("1")]),{directory:"老恶魔"}).directory,"老恶魔");
+  assert.equal(run(null,{write:false}).posts.length,1);
 });

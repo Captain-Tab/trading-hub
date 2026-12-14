@@ -49,3 +49,10 @@ service/HYPE-watch/log/
 
 # 资料检查的本地缓存
 /.cache/source-check/
+
+# 本地投研索引及采集原件
+/data/*.sqlite*
+/study/account/*/origin/x/
+
+# Python 本地字节码
+__pycache__/

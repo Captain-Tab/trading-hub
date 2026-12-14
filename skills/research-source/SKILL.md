@@ -1,5 +1,5 @@
 ---
-name: research-source-analysis
+name: research-source
 description: 按需阅读和比较投研资料。用于分析用户给出的帖子、研报链接或文档，也可按研究问题从项目来源目录选读原文，输出带出处的结论。
 ---
 
@@ -30,3 +30,5 @@ description: 按需阅读和比较投研资料。用于分析用户给出的帖�
 先直接回答用户问题。需要展开时再补充依据、分歧和适用条件。关键结论附实际读到的原文链接和可定位的章节或页码，并说明本次阅读覆盖。判断一条帖是否值得读时，指出最值得打开的原始资料及原因。
 
 批量选读用 check.inspect_selected(root, paths, cache) 逐项取得快照，再通过 read.select_sources 交付。X 采集响应的原始标识统一用请求链接转换的 https://x.com/i/status/数字ID，禁止从响应推导预期 ID。未选材料不作安全或分析结论。
+
+单篇帖子按 tools/x-post/README.md 优先复用本项目原件，不触发整账号采集。按截止时间排除当时不可知的材料。只有显式收录时才修改资料索引。

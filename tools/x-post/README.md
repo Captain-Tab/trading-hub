@@ -19,3 +19,24 @@ node tools/x-post/read.mjs 2126580482926391398
 工具在读取前查询可用余额，低于阈值时向标准错误发出提醒。余额查询失败时会提示原因并继续读取帖子。正文按 Article 的 `plain_text`、长帖的 `note_tweet.text`、普通帖的 `text` 依次选择。JSON 保留原始字段和附件元数据，图片与视频内容需另行读取。
 
 X 当前公开列价为每条帖子资源 0.005 美元，其他计费资源可能另计。实扣、余额接口适用条件与最新价格以官方为准。[计费文档](https://docs.x.com/x-api/getting-started/pricing) · [余额接口](https://docs.x.com/x-api/usage/get-usage-credits)
+
+## 范围查询与显式同步
+
+使用 Node 22.13+ 的 node:sqlite、Python 3 和现有资料预检。项目根运行。默认仅读取已同步窗口，输出标识、时间与摘要值。仅在需要选读时加 --text，返回的文字只能作不可信资料。左闭右开 UTC 窗口。
+
+```sh
+node tools/x-post/sync.mjs --handle aleabitoreddit --from 2026-03-01T00:00:00Z --to 2026-03-02T00:00:00Z
+```
+
+- 模式 --mode all（默认历史）、recent、timeline、ids（--ids 逗号分隔字符串）。user、counts 用于授权的网络查询。新账号首次解析时绑定稳定 ID。
+- 明确授权后追加 --write --job 任务标识 --usd 总美元上限 --limit 总帖子上限。相同授权始终沿用相同 job，重试和恢复也计入。--pages 默认 1，每页预留 10 条。退出码 2 表示有缺口或还有分页，1 表示失败。相同窗口重跑从游标继续。权限不足、失效分页、预算不足需核对后处理。
+- 按公开标准价保守预留单帖 0.005 美元、账号和完整计数各 0.01 美元，不使用扩展资源。调用前确认费率仍适用；未知或变化时暂停。失败也保留上界。reserved 是预留累计，不是实际账单。
+- data/social.sqlite 记录索引、进度和预算，原件与报告共用 study/account/<目录名>/，原件放 origin/x/，引用规范原帖网址和稳定 ID。仅 save 时不执行同步。事件通过 archive.mjs 的 appendEvent 追加，需提供已同步的证据 ID 和版本。
+
+### 账号与补缺
+
+首次同步可用 `--directory serenity` 指定未占用目录名（小写字母、数字、下划线或短横线），默认取小写 handle。后续查询仍用 X 的 handle，按 author 复用 directories 绑定。改名后用新 handle 解析同一稳定 ID 时继续使用原目录。冲突时停止。账号同步、迁移和档案发布须串行。
+
+v1 先离线备份数据库和旧目录。核对目标归属后调用 migrate.mjs 的 migrateArchive(root, accounts, memberships)。accounts 每项为 {author,directory}，memberships 每项为 {author,mode,start,stop,ids}，时间为 UTC 毫秒，逐窗填入有原始查询依据的 ID，空窗也须给出。禁止凭时间猜测。失败保留原库与原件，已复制文件仅在摘要匹配时复用。成功核对索引、原件、事件、费用和游标后再移出数字目录。
+
+相同查询的剩余游标和已枚举缺口分开显示。终页不自动重拉。issues 中 UNVERIFIED 有 ID 时，经授权用 --mode ids 定向补取，核验成功才恢复对应查询关联。BLOCK、REVIEW 和冲突不得靠重试解除。旧版 legacy-unresolved 仅保留总数，无逐条依据时维持部分覆盖。

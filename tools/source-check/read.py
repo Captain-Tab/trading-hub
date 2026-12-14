@@ -1,5 +1,6 @@
 """研究入口。只将同一进程内核验过的快照正文交给调用方。"""
 import argparse
+from datetime import datetime
 import json
 import re
 import sys
@@ -15,7 +16,7 @@ def unique_object(pairs):
     return result
 
 
-def deliver(snapshot, post_id=None, review=None):
+def deliver(snapshot, post_id=None, review=None, *, search=None):
     if not isinstance(snapshot, Snapshot):
         return {"text": None, "error": "unverified-input"}
     item = snapshot.record()
@@ -23,7 +24,7 @@ def deliver(snapshot, post_id=None, review=None):
     response = {"record": item, "text": None}
     if text is None:
         return response
-    if post_id is not None or text.lstrip().startswith("{"):
+    if search is not None or post_id is not None or text.lstrip().startswith("{"):
         try:
             payload = json.loads(text, object_pairs_hook=unique_object)
         except (ValueError, RecursionError):
@@ -33,11 +34,22 @@ def deliver(snapshot, post_id=None, review=None):
             payload = None
         envelope = isinstance(payload, dict) and (
             payload.get("source") == "x-api" or ("postId" in payload and "post" in payload))
-        if post_id is None and not envelope:
+        if search is None and post_id is None and not envelope:
             response["text"] = text
             return response
         try:
             post = payload["post"]
+            if search is not None:
+                author, start, stop = search
+                timestamp = post["created_at"]
+                if (post_id is not None or not re.fullmatch(r"[0-9]{1,20}", author)
+                        or post["author_id"] != author or not timestamp.endswith("Z")):
+                    raise ValueError
+                published = datetime.fromisoformat(timestamp[:-1]+"+00:00").timestamp()*1000
+                if not int(start) <= published < int(stop):
+                    raise ValueError
+                # 搜索身份依据是预先绑定的作者和窗口，帖子标识仅用于校验内部一致性。
+                post_id = post["id"]
             if (not isinstance(post_id, str) or not re.fullmatch("[0-9]+", post_id) or payload["source"] != "x-api"
                     or payload["postId"] != post_id or post["id"] != post_id
                     or payload["url"] != f"https://x.com/i/status/{post_id}"):
@@ -97,6 +109,7 @@ def main():
     parser.add_argument("--source-id")
     parser.add_argument("--item")
     parser.add_argument("--post-id")
+    parser.add_argument("--search", nargs=3, metavar=("AUTHOR","FROM_MS","TO_MS"))
     args = parser.parse_args()
     try:
         cache = Cache()
@@ -108,7 +121,7 @@ def main():
             raise ValueError
         record = snap.record()
         cache.associate(record["sourceId"], record["item"], [record])
-        result = deliver(snap, args.post_id)
+        result = deliver(snap, args.post_id, search=args.search)
         if cache.failed:
             result["warning"] = "cache-unavailable"
     except (ValueError, OSError):

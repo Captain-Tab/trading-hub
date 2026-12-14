@@ -11,9 +11,9 @@ python3 -B -m unittest discover -s tools/source-check/tests -v -p test_documents
 ## 预检查与选读
 
 ```sh
-python3 tools/source-check/check.py --root ../Trader-Archives --path laoemo
+python3 tools/source-check/check.py --root study/account --path 老恶魔
 printf '%s' '一篇公开文章' | python3 tools/source-check/check.py --stdin --source-id demo --item note.txt
-python3 tools/source-check/read.py --root ../Trader-Archives --path laoemo/data/老恶魔谈合约_完整全文.md
+python3 tools/source-check/read.py --root study/account/老恶魔 --path origin/sources.md
 ```
 
 本地命令使用可信项目内的 Python 入口，运行目录为项目根。选择可信根和相对路径，禁止选择凭据、缓存和系统目录，不向扫描工具传递账户信息。预检只返回 items、errors，机器用根与相对路径的 SHA-256 匹配 sourceId、item，内容摘要另存 sha256。退出 0 只表示批次完整。目录递归不跟随软链接，每个文件最多 32 MiB，PDF 最多 100 页。OCR 不保证识别所有隐藏文字。支持文本、静态代码、JSON/JSONL、CSV、HTML、PNG、JPEG、PDF。无法解析的格式不放行。

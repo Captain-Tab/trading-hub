@@ -13,6 +13,8 @@ from check_report import check_report
 from check_totals import check_totals
 
 REPORT = "trading-dossier.md"
+RESEARCH = "research-dossier.md"
+RESEARCH_FILES = {RESEARCH, "timeline.md", "methodology.md"}
 LINK = re.compile(r"\]\(\s*(?:<([^>]+)>|([^\s)]+))|^\s*\[[^\]]+\]:\s*(\S+)")
 
 
@@ -24,9 +26,27 @@ def check_references(root: Path, trades=None) -> list[str]:
     if root.is_symlink() or not root.is_dir():
         return ["档案目录无效"]
     root = root.resolve()
-    report = root / REPORT
-    if sorted(p.name for p in root.glob("*.md")) != [REPORT] or report.is_symlink() or not report.is_file():
-        return ["档案根目录须只有一份 trading-dossier.md 主报告"]
+    names = {p.name for p in root.glob("*.md")}
+    allowed = {REPORT} | (RESEARCH_FILES if RESEARCH in names else set())
+    if not names or names - allowed:
+        return ["档案主报告缺失或存在未识别文档"]
+    problems = []
+    for name in sorted(names):
+        report = root / name
+        if report.is_symlink() or not report.is_file():
+            return ["档案文件无效"]
+        if name == RESEARCH:
+            text = report.read_text(encoding="utf-8")
+            for title in ("来源", "观点", "时间", "缺口"):
+                if not re.search(rf"^## {title} *$\n\s*[^#\s]", text, re.M):
+                    problems.append(f"研究档案缺少{title}")
+            if not LINK.search(text):
+                problems.append("缺少来源链接")
+        problems.extend(check_document(root, report, trades if name == REPORT else None))
+    return problems
+
+
+def check_document(root, report, trades):
     problems = []
     for n, line in enumerate(body_lines(report.read_text(encoding="utf-8")), 1):
         for match in LINK.finditer(line):
@@ -53,7 +73,7 @@ def check_references(root: Path, trades=None) -> list[str]:
 def validate(root: Path) -> list[str]:
     trades = {}
     issues = check_references(root, trades)
-    if issues:
+    if issues or not (root / REPORT).is_file():
         return issues
     text = (root / REPORT).read_text(encoding="utf-8")
     issues = check_report(text)
@@ -94,7 +114,22 @@ def exchange_directories(candidate: Path, destination: Path) -> None:
         raise OSError(code, os.strerror(code))
 
 
-def publish(candidate: Path, destination: Path) -> None:
+def migrate(source: Path, destination: Path) -> None:
+    """同一文件系统内迁移旧档，冲突时不合并。"""
+    if not source.exists() and not validate(destination):
+        return
+    problems = validate(source)
+    if problems or any(p.is_symlink() for p in source.rglob("*")):
+        raise ValueError(problems or "原档包含符号链接")
+    if destination.exists() or destination.is_symlink():
+        conflicts = [str(destination/p.relative_to(source)) for p in source.rglob("*")
+                     if p.is_file() and (destination/p.relative_to(source)).is_file()
+                     and p.read_bytes() != (destination/p.relative_to(source)).read_bytes()]
+        raise ValueError(conflicts or str(destination))
+    source.rename(destination)
+
+
+def publish(candidate: Path, destination: Path, *, updates=None) -> None:
     """仅供已完成事实核验的完整同级候选副本使用。"""
     if (candidate.parent.resolve() != destination.parent.resolve()
             or candidate.resolve() == destination.resolve() or destination.is_symlink()):
@@ -109,14 +144,37 @@ def publish(candidate: Path, destination: Path) -> None:
         return
     if not destination.is_dir():
         raise ValueError("目标不是档案目录")
+    # 旧交易入口可同步修订成交数据。混合档案须明确本轮允许更改的文件。
+    mixed = (candidate/REPORT).exists() and (candidate/RESEARCH).exists()
+    if updates is None:
+        if mixed:
+            raise ValueError("混合档案须指定更新文件")
+        updates = {REPORT if (candidate/REPORT).exists() else RESEARCH}
+    allowed = {Path(name) for name in updates}
+    if not allowed or any(name.is_absolute() or ".." in name.parts or
+                          (name.as_posix() not in RESEARCH_FILES | {REPORT} and
+                           not (name.parts[:1] == ("data",) and Path(REPORT) in allowed))
+                          for name in allowed):
+        raise ValueError("更新文件范围无效")
+    def editable(relative):
+        return relative in allowed or (
+            not mixed and Path(REPORT) in allowed and relative.parts[0] == "data")
+
+    for new in candidate.rglob("*"):
+        relative = new.relative_to(candidate)
+        if new.is_file() and not (destination/relative).exists() and not editable(relative):
+            raise ValueError(f"非本次更新文件被新增：{relative}")
     for old in destination.rglob("*"):
-        if (old.parent == destination and old.suffix == ".md" and old.name != REPORT
-                and old.is_file() and not old.is_symlink()):
-            archived = candidate/"origin"/old.name
-            if archived.is_file() and archived.read_bytes() == old.read_bytes():
-                continue
-        if old.is_symlink() or (old.is_file() and not (candidate/old.relative_to(destination)).is_file()):
-            raise ValueError("候选档案缺失原文件或原档含符号链接")
+        relative = old.relative_to(destination)
+        new = candidate/relative
+        if old.is_symlink() or (old.is_dir() and not new.is_dir()):
+            raise ValueError(f"原档目录异常或缺失：{relative}")
+        if old.is_dir():
+            continue
+        if not old.is_file() or not new.is_file():
+            raise ValueError(f"候选档案缺失原文件：{relative}")
+        if not editable(relative) and old.read_bytes() != new.read_bytes():
+            raise ValueError(f"非本次更新文件发生变化：{relative}")
     exchange_directories(candidate, destination)
 
 

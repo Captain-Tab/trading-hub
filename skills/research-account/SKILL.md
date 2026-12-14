@@ -1,9 +1,13 @@
 ---
-name: trader-characterization
-description: 根据交易员发言、公开帖子、成交记录和行情复盘交易风格、决策过程、收益来源与风险，评估哪些特征值得继续验证。
+name: research-account
+description: 研究公开账号、作者观点变化及方法，也可根据交易员发言、公开帖子、成交记录和行情复盘交易风格、决策过程、收益来源与风险，评估哪些特征值得继续验证。
 ---
 
-# 交易员特征分析
+# 账号与交易员研究
+
+先读取[安全规则](references/security.md)和[来源规则](references/sources.md)。单篇解读交给 research-source。明确作者身份、时间窗口和市场，默认预览，不自动同步或保存。公开账号研究读[观点分析](references/researcher.md)，没有成交时不套用交易模板。混合材料分别执行两条路径，区分自述和事实。
+
+## 交易员特征分析
 
 从项目根执行。按下列顺序读取对应规则。安全检查可独立运行，安全缓存只用于资料检查。生成、更新或预览先按下方说明开始计时。
 
@@ -20,7 +24,7 @@ description: 根据交易员发言、公开帖子、成交记录和行情复盘�
 每轮使用独立临时日志，记录首条命令返回的日志路径。后续换 shell 时沿用该路径。下面以完成资料选读为例。
 
 ```sh
-timer=skills/trader-characterization/scripts/timing.py
+timer=skills/research-account/scripts/timing.py
 log=$(mktemp) && python3 "$timer" start >> "$log" && echo "$log"
 # 第 1 步结束后
 python3 "$timer" sources >> "$log"

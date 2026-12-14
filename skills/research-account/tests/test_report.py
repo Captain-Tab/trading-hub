@@ -13,7 +13,7 @@ TOOL = ROOT/"tools/source-check"
 sys.path.insert(0, str(SKILL/"scripts"))
 sys.path.insert(0, str(TOOL))
 from check_report import check_report
-from check_references import REPORT, publish, validate
+from check_references import REPORT, publish, validate, migrate
 from check import Cache, inspect_local, consume_checked
 
 BODY = """# 样本
@@ -54,6 +54,51 @@ class Reports(unittest.TestCase):
         self.report = self.folder/REPORT
         self.report.write_text(BODY)
         self.cache = Cache(self.base/"test.db")
+
+    def test_migration_conflict(self):
+        self.live.mkdir()
+        (self.live/REPORT).write_text("已有版本")
+        with self.assertRaisesRegex(ValueError, REPORT):
+            migrate(self.folder,self.live)
+        self.assertEqual(self.report.read_text(),BODY)
+        self.assertEqual((self.live/REPORT).read_text(),"已有版本")
+
+    def test_only_save_and_mixed_update(self):
+        research = self.folder/"research-dossier.md"
+        research.write_text("""## 来源
+[原帖](https://x.com/i/status/17) 未同步，不可复用
+## 观点
+公开加仓自述，与实际平仓记录分列
+## 时间
+2026-01-01T01:00:00Z
+## 缺口
+无原件
+""")
+        (self.folder/"timeline.md").write_text("原时间线")
+        publish(self.folder,self.live)
+        shutil.copytree(self.live,self.folder)
+        research.write_text(research.read_text()+"更新说明")
+        updates = {"research-dossier.md"}
+        extra = self.folder/"methodology.md"
+        extra.write_text("未选新增文件")
+        with self.assertRaisesRegex(ValueError, "非本次更新文件被新增"):
+            publish(self.folder,self.live,updates=updates)
+        self.assertFalse((self.live/"methodology.md").exists())
+        extra.unlink()
+        for name in ("timeline.md", REPORT):
+            path = self.folder/name
+            original = path.read_bytes()
+            path.write_text("" if name == "timeline.md" else BODY+"篡改")
+            with self.assertRaisesRegex(ValueError,"非本次更新"):
+                publish(self.folder,self.live,updates=updates)
+            self.assertEqual((self.live/name).read_bytes(),original)
+            path.write_bytes(original)
+        publish(self.folder,self.live,updates=updates)
+        self.assertEqual((self.live/REPORT).read_text(),BODY)
+        self.assertEqual((self.live/"timeline.md").read_text(),"原时间线")
+        self.assertEqual(validate(self.live),[])
+        self.assertFalse((self.live/"origin").exists())
+        self.assertFalse((self.base/"data/social.sqlite").exists())
 
     def test_s07_create(self):
         sources = {}
@@ -99,7 +144,7 @@ class Reports(unittest.TestCase):
         self.assertTrue(validate(self.folder))
 
     def test_preserve_existing(self):
-        self.assertFalse(validate(ROOT/"study/老恶魔"))
+        self.assertFalse(validate(ROOT/"study/account/老恶魔"))
         self.assertTrue(check_report(BODY.replace("|B|-30|","|B|")))
         self.assertTrue(check_report(BODY.replace("合计","TODO")))
 

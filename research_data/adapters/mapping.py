@@ -29,6 +29,14 @@ def convert(item,ticker,source,path):
                   date=item["d"],summary=item["c"],eventType=item["t"],incidental=incidental,
                   stance=None if incidental else item["s"],verification="third_party")
         return "annotation","ser:"+digest([ticker,item]),data
+    if path and Path(path).name.endswith("_mental_models.json") and "evidence_tweet_ids" in item:
+        ids=item["evidence_tweet_ids"]
+        require(source and isinstance(ids,list) and ids and item["summary"] and item["id"])
+        require(all(isinstance(i,(str,int)) and re.fullmatch(r"[0-9]{1,20}",str(i)) for i in ids))
+        refs=list(dict.fromkeys("x:"+str(i) for i in ids))
+        data=dict(provider="trader-archives",references=refs,summary=item["summary"],title=item.get("title"),
+                  rules=item.get("rules",[]),quote=item.get("quote"),verification="third_party")
+        return "annotation","model:"+digest([source,item["id"]]),data
     url=item.get("tweetUrl") or item.get("url") or ""
     article="markdown" in item
     body=item.get("markdown") or item.get("text")

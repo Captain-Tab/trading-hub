@@ -13,7 +13,7 @@ DECODER = json.JSONDecoder(object_pairs_hook=unique)
 SUFFIXES = {".json",".csv",".md",".txt",".jsonl"}
 
 
-def read_file(base, relative, limit=256*1024*1024):
+def read_file(base, relative, limit=256*1024*1024, *, metadata_only=False):
     path = Path(relative)
     require(not path.is_absolute() and ".." not in path.parts and path.parts, "restricted")
     fd=os.open(base,os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -25,6 +25,9 @@ def read_file(base, relative, limit=256*1024*1024):
         flags=os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
         with os.fdopen(os.open(path.name,flags,dir_fd=fd),"rb") as file:
             require(stat.S_ISREG(os.fstat(file.fileno()).st_mode),"restricted")
+            if metadata_only:
+                require(os.fstat(file.fileno()).st_size<=limit,"oversize")
+                return None
             raw=file.read(limit+1)
             require(len(raw)<=limit,"oversize")
             return raw
@@ -101,11 +104,25 @@ def parse(raw,fmt):
                 yield None,line.strip(),line.encode()
 
 
-def inputs(directory,signatures):
+def inputs(directory,signatures,*,archive=False):
     require(directory and directory.is_dir() and not directory.is_symlink(),"restricted")
-    for path in sorted(directory.rglob("*")):
+    base=directory
+    nested=directory/"data"
+    if archive and nested.is_dir():
+        require(not nested.is_symlink(),"restricted")
+        if any(nested.glob("*_tweets.json")):
+            base=nested
+    primary=list(base.glob("*_tweets.json")) if archive else []
+    require(len(primary)<=1,"identity_conflict")
+    for path in sorted(base.rglob("*")):
         if path.suffix.lower() not in SUFFIXES:
             continue
+        if primary:
+            # 同一账号包的 domains、精选和 CSV 是派生视图，保留主推文及独立资料。
+            if path.relative_to(base).parts[0]=="domains" or any(tag in path.stem for tag in ("_featured","_ultra_raw","ai_rag_index","_user_info")):
+                continue
+            if path.suffix==".csv" and path.with_suffix(".json").is_file():
+                continue
         name=str(path.relative_to(directory))
         fmt=path.suffix.lower()[1:]
         try:

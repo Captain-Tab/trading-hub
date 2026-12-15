@@ -41,7 +41,23 @@ def manage(db,q,old,at):
     links = []
     if kind=="source":
         require(not set(q.get("data",{})).intersection({"enabled","deleted","hidden","restricted"}))
-        bind(db,key,data)
+        if data.get("sourceType"):
+            require(data["sourceType"] in {"company","regulator","publisher","organization"})
+            require(isinstance(data["name"],str) and data["name"].strip())
+            require(not set(data).intersection({"handle","platform","directory","externalId"}))
+            require(not old or json.loads(old["payload"]).get("sourceType")==data["sourceType"],"identity_conflict")
+            require(not key.isdecimal(),"identity_conflict")
+            if "archiveHandle" in data:
+                require(data["sourceType"]=="publisher" and re.fullmatch(r"[A-Za-z0-9_]{1,15}",data["archiveHandle"]))
+                if old and json.loads(old["payload"]).get("archiveHandle")!=data["archiveHandle"]:
+                    data["verification"]="pending"
+        else:
+            require(not old or not json.loads(old["payload"]).get("sourceType"),"identity_conflict")
+            bind(db,key,data)
+        if data.get("verification")=="verified":
+            require(data.get("basis") and data.get("verifiedAt"))
+            from .contracts import instant
+            require(instant(data["verifiedAt"])<=instant(at))
         data.setdefault("enabled",True)
         if action in ("enable","disable"):
             data["enabled"] = action=="enable"

@@ -31,3 +31,7 @@ python3 "$timer" sources >> "$log"
 ```
 
 每完成一步立即追加对应标记，依次为 sources、analysis、writing、verification、delivery。返工按实际完成的阶段追加，重复阶段累加。结束时运行 `python3 "$timer" summary < "$log"`，在本轮执行记录中保留各阶段秒数和总耗时，不写进交易报告。耗时包含阶段之间的等待。提前停止只统计已标记部分，日志不可用或缺标记时说明计时不完整，不估算、不影响核验与交付。
+
+## 按需补缺
+
+明确提出采集任务时，按 [research-collect](../research-collect/SKILL.md) 先预览覆盖。对指定账号补缺前核对稳定作者 ID 与目录绑定。发布前再次核验目标账号。旧链接仅证明当前可定位，历史复查必须锁定版本和获取 ID。

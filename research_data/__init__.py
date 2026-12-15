@@ -6,6 +6,9 @@ from .contracts import AccessContext, Rejected, error, validate
 def execute(request, *, context=None):
     ctx = context or AccessContext()
     try:
+        if isinstance(request,dict) and request.get("resource") in {"endpoint","catalog","collection","news_index"}:
+            from .catalog import dispatch
+            return dispatch(request,ctx)
         validate(request, ctx)
         from .service import dispatch
         return dispatch(request, ctx)

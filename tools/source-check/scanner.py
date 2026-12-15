@@ -10,7 +10,7 @@ from urllib.parse import unquote
 
 from contract import Result, STATUSES
 
-TEXT = {".txt", ".md", ".csv", ".json", ".jsonl", ".html", ".htm", ".py",
+TEXT = {".txt", ".md", ".csv", ".json", ".jsonl", ".html", ".htm", ".py", ".xml",
         ".js", ".ts", ".sh", ".css", ".yaml", ".yml", ".toml", ".swift"}
 BINARY = {".pdf": b"%PDF-", ".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff",
           ".jpeg": b"\xff\xd8\xff"}
@@ -95,22 +95,36 @@ def reject_constant(_):
     raise ValueError("invalid-json-number")
 
 
-def inspect_fields(value, label):
+MENTION = re.compile(r"^@[A-Za-z0-9_]{1,15}(?:\s|$)")
+SOCIAL_FIELDS = {
+    "archive-post-v1": {("text",)},
+    "x-post-v1": {("post","text"), ("post","note_tweet","text"), ("post","article","plain_text")},
+}
+
+
+def inspect_fields(value, label, fields=(), path=()):
     if isinstance(value, str):
         # JSON 转义可以产生原始 UTF-8 字节中不存在的孤立代理码位。
         try:
             value.encode("utf-8")
         except UnicodeEncodeError:
             yield Result("UNVERIFIED", locations=(label,), missing=("encoding",))
-        result = inspect_text(value, label, True)
+        # 仅已绑定推文的正文允许以提及开头，仍检查指令、隐藏字符与敏感内容。
+        mention = path in fields and MENTION.match(value.lstrip())
+        result = inspect_text(value, label, not mention)
         if result.status != "PASS":
             yield result
-    elif isinstance(value, (list, tuple)):
+    elif isinstance(value, tuple):
+        # object_pairs_hook 保留字段名与重名字段。数组索引不能冒充字段名。
+        key, child = value
+        yield from inspect_fields(key, f"{label}/0")
+        yield from inspect_fields(child, f"{label}/1", fields, path+(key,))
+    elif isinstance(value, list):
         for index, child in enumerate(value):
-            yield from inspect_fields(child, f"{label}/{index}")
+            yield from inspect_fields(child, f"{label}/{index}", fields if isinstance(child,tuple) else (), path)
 
 
-def scan(raw, ext):
+def scan(raw, ext, *, profile=None):
     if ext not in TEXT or raw.startswith(tuple(BINARY.values())) or b"\0" in raw:
         return Result("UNVERIFIED", missing=("unsupported-type",)), ""
     try:
@@ -123,6 +137,16 @@ def scan(raw, ext):
     if not text.strip():
         return Result("UNVERIFIED", missing=("empty",)), ""
     try:
+        if ext == ".xml":
+            try:
+                from defusedxml.ElementTree import fromstring, ParseError
+            except ImportError:
+                return Result("UNVERIFIED", missing=("xml-parser",)), ""
+            try:
+                tree = fromstring(raw, forbid_dtd=True)
+                results.append(inspect_text(" ".join(tree.itertext()), "xml-text"))
+            except (ParseError, ValueError, LookupError):
+                return Result("UNVERIFIED", missing=("parse",)), ""
         if ext in (".json", ".jsonl"):
             rows = [text] if ext == ".json" else text.splitlines()
             for i, row in enumerate(rows, 1):
@@ -132,7 +156,8 @@ def scan(raw, ext):
                 except (ValueError, RecursionError):
                     results.append(Result("UNVERIFIED", missing=("parse",)))
                     continue
-                results.extend(inspect_fields(value, f"record:{i}"))
+                fields = SOCIAL_FIELDS.get(profile, ()) if ext == ".json" else ()
+                results.extend(inspect_fields(value, f"record:{i}", fields))
         if ext == ".csv":
             for i, row in enumerate(csv.reader(io.StringIO(text), strict=True), 1):
                 for j, cell in enumerate(row, 1):

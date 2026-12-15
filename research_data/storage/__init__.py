@@ -9,6 +9,26 @@ from ..contracts import Rejected, digest, encode, require
 SCHEMA = Path(__file__).with_name("migrations") / "001_research.sql"
 
 
+COLLECT_SCHEMA = SCHEMA.with_name("002_collect.sql")
+COLLECT_TABLES = {"collection_runs", "collection_steps", "news_index",
+                  "collection_state", "collection_evidence"}
+
+
+def version(db):
+    return db.execute("PRAGMA user_version").fetchone()[0]
+
+
+def install_collection(db):
+    # executescript 会隐式提交旧事务，升级需保留外层事务。
+    sql = ""
+    for line in COLLECT_SCHEMA.read_text().splitlines(True):
+        sql += line
+        if sqlite3.complete_statement(sql):
+            db.execute(sql)
+            sql = ""
+    require(not sql.strip() and version(db)==2, "unsupported_schema")
+
+
 def local(root, *parts):
     path = Path(root).resolve()
     for part in parts:
@@ -43,8 +63,10 @@ def database(root, write=False):
                 db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(kind UNINDEXED,id UNINDEXED,version UNINDEXED,body,tokenize='trigram')")
             except sqlite3.OperationalError:
                 pass
-        require(db.execute("PRAGMA user_version").fetchone()[0] == 1, "unsupported_schema")
+        require(version(db) in (1,2), "unsupported_schema")
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        if empty and version(db)==1:
+            install_collection(db)
         state = db.execute("SELECT * FROM state").fetchone()
         if empty and write:
             with marker.open("x") as generation:

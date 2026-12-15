@@ -47,7 +47,7 @@ def change(db,q,ctx):
     verify(encode(data).encode())
     at=ctx.clock()
     old=current(db,kind,key)
-    if kind=="source" and action=="create":
+    if kind=="source" and action=="create" and not data.get("sourceType"):
         from .storage import local
         directory=data.get("directory") or data["handle"].lower()
         require(not local(ctx.root,"study","account",directory).exists(),"identity_conflict")

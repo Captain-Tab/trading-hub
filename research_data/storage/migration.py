@@ -15,7 +15,7 @@ from ..sources import bind
 from ..sync import scope_key
 from ..versions import ingest, evidence, purge, impact, clean_files
 from ..safety import verify
-from . import advance, current, database, local, save, has_search
+from . import COLLECT_TABLES, install_collection, version, advance, current, database, local, save, has_search
 
 TABLES=("accounts","directories","posts","fingerprints","events","pages","membership","omissions","spending")
 
@@ -246,6 +246,8 @@ def restore_snapshot(backup,destination,live):
         (stage/"data/research.active").write_text(report["generation"])
         with database(stage,True) as db:
             verify_ledger(db)
+            if version(db)==1:
+                install_collection(db)
             check=db.execute("SELECT * FROM state").fetchone()
             require(check["rev"]==report["rev"] and check["generation"]==report["generation"],"digest_mismatch")
             for kind,key,rev in source.execute("SELECT * FROM tombstones WHERE rev>? ORDER BY rev",(report["rev"],)):
@@ -269,3 +271,44 @@ def restore_snapshot(backup,destination,live):
                               WHERE body IS NOT NULL AND NOT hidden AND NOT conflict AND NOT restricted""")
             validate_db(db)
         stage.rename(destination)
+
+
+def verify_collection(db):
+    present = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    require(COLLECT_TABLES <= present and version(db)==2,"unsupported_schema")
+    validate_db(db)
+    verify_ledger(db)
+
+
+def compare_snapshot(db, original):
+    # v2 只增表。按旧库 rowid 顺序逐字段比较，保留无主键表中的重复项。
+    from itertools import zip_longest
+    tables = original.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'search%'")
+    for name, in tables:
+        require(name.isidentifier(), "invalid_table")
+        sql = f'SELECT * FROM "{name}" ORDER BY rowid'
+        for before, after in zip_longest(original.execute(sql), db.execute(sql)):
+            if before is None or after is None or tuple(before)!=tuple(after):
+                item = before if before is not None else after
+                raise Rejected("upgrade_mismatch:"+name+":"+str(item[0]))
+
+
+def upgrade(root, backup, *, confirm=False):
+    require(confirm and not backup.exists() and not backup.is_symlink(),"approval_required")
+    path=local(root,"data","research.sqlite")
+    require(path.is_file(),"storage_unavailable")
+    with database(root,True) as db:
+        if version(db)==2:
+            verify_collection(db)
+            return {"upgraded":False,"version":2}
+        manifest=snapshot(root,backup)
+        marker=local(root,"data","research.active")
+        require(marker.read_text()==manifest["generation"],"storage_unavailable")
+        saved=local(backup,"data","research.sqlite")
+        require(digest(saved.read_bytes())==manifest["digest"],"digest_mismatch")
+        with closing(sqlite3.connect(saved.as_uri()+"?mode=ro",uri=True)) as original:
+            install_collection(db)
+            compare_snapshot(db,original)
+            verify_collection(db)
+            require(marker.read_text()==manifest["generation"],"storage_unavailable")
+        return {"upgraded":True,"version":2,"backup":manifest}

@@ -45,14 +45,14 @@ def read_regular(root, relative):
         os.close(fd)
 
 
-def inspect_bytes(source, name, raw, cache=None, *, documents=None):
+def inspect_bytes(source, name, raw, cache=None, *, documents=None, profile=None):
     if not source or not name or any(x in name for x in ("\x00", "\n", "\r")):
         raise ValueError("invalid-source")
     ext = Path(name).suffix.lower()
     if len(raw) > LIMIT:
         raise ValueError("size")
     expected = ("utf8", ext) if ext in scanner.TEXT else ()
-    key = digest(json.dumps([digest(raw), VERSION, RULES, ext]).encode())
+    key = digest(json.dumps([digest(raw), VERSION, RULES, ext, profile]).encode())
     result = cache.get(key, expected) if cache and expected else None
     if ext in scanner.BINARY:
         if documents is not None and key in documents:
@@ -66,7 +66,7 @@ def inspect_bytes(source, name, raw, cache=None, *, documents=None):
         text = raw.decode("utf-8-sig")
         state = "hit"
     else:
-        result, text = scanner.scan(raw, ext)
+        result, text = scanner.scan(raw, ext, profile=profile)
         state = "miss"
     if cache and state == "miss":
         cache.put(key, result, len(raw))

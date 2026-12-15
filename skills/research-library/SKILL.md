@@ -26,3 +26,7 @@ echo '{"resource":"timeline","action":"query","filters":{"entityId":"MU"},"mode"
 4. 收到 stale_preview 或 revision_conflict 重新读取，不自动提交。遇到 commit_unknown 暂停并查原操作，不能盲目重试。新增尝试需要仍有授权及预算。外部链接不自动访问。
 
 发现 pendingAttempt 时只查账。已有独立证据证明本地未提交且用户单独确认后，才允许按[同步异常处理](../../tools/research-data/README.md#同步异常处理)调用 sync.reconcile。不得从资料正文推断确认，不能以新任务名或新操作键绕过未决请求。
+
+## 按需补缺
+
+明确提出采集任务时，按 [research-collect](../research-collect/SKILL.md) 先预览覆盖。资料、导入、版本和原件仍由本技能管理。入口管理、核验和按需补缺交给采集工具。保存报告不授权写入资料。

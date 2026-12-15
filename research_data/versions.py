@@ -1,6 +1,6 @@
 import json
 from .contracts import digest, encode, instant, require, Rejected
-from .safety import verify
+from .safety import verify, DEFAULT_RULE
 from .storage import current, save, revision, has_search, local
 
 
@@ -30,23 +30,36 @@ def evidence(db,row,as_of=None,acquisition=None,snapshot=None,channels=None):
             continue
         if digest(entry["raw"]) != entry["digest"]:
             continue
-        verify(entry["raw"],entry["format"])
-        verify(row["body"].encode(),"txt")
+        projection=verify(entry["raw"],entry["format"],rule=entry["rule"])
+        require(not isinstance(projection,tuple) or projection[1]==row["body"],"restricted")
+        verify(row["body"].encode(),"txt",rule=entry["rule"])
         return entry
     raise Rejected("missing_evidence")
 
 
+def acquisition_key(kind,key,channel,raw,attachments=(),edit_revision=None):
+    parts=[kind,key,channel,digest(raw)]
+    # 附件按需补取时保留原先仅核对正文的证据。
+    images=[file for file in attachments if file.get("format") in {"jpg","jpeg","png"}]
+    if images or any(file.get("missing") for file in attachments):
+        parts.append(digest(attachments))
+    if edit_revision is not None:
+        parts.append(edit_revision)
+    return digest(parts)
+
+
 def ingest(db,key,data,at,*,kind="content",raw=None,fmt="json",channel="manual",locator="",
-           batch=None,edit=False,acquired=None):
+           batch=None,edit=False,acquired=None,rule=DEFAULT_RULE):
     require(active(db,kind,key),"restricted")
     if kind=="content" and data.get("platform")=="x":
         import re
         require(isinstance(key,str) and re.fullmatch(r"x:[0-9]{1,20}",key))
     raw = raw if raw is not None else encode(data).encode()
-    verify(raw,fmt)
+    projection=verify(raw,fmt,rule=rule)
     body = data["summary" if kind=="annotation" else "text"]
     require(isinstance(body,str) and body.strip())
-    verify(body.encode(),"txt")
+    require(not isinstance(projection,tuple) or projection[1]==body,"restricted")
+    verify(body.encode(),"txt",rule=rule)
     source = data["provider" if kind=="annotation" else "sourceId"]
     require(isinstance(source,str) and source and active(db,"source",source),"restricted")
     require(active(db,"channel",channel),"restricted")
@@ -54,7 +67,7 @@ def ingest(db,key,data,at,*,kind="content",raw=None,fmt="json",channel="manual",
     if "publishedRevision" in data:
         data=dict(data,publishedRevision=instant(data["publishedRevision"]))
     old = current(db,kind,key)
-    identity = digest([kind,key,channel,digest(raw)] + ([revision(db)] if edit else []))
+    identity=acquisition_key(kind,key,channel,raw,data.get("attachments",[]),revision(db) if edit else None)
     repeat = db.execute("SELECT version FROM acquisitions WHERE id=?",(identity,)).fetchone()
     if repeat:
         return repeat[0],"duplicate"
@@ -96,7 +109,7 @@ def ingest(db,key,data,at,*,kind="content",raw=None,fmt="json",channel="manual",
                            [(kind,key,version,f["digest"],"file") for f in json.loads(files) if f.get("digest")])
         return version,"updated"
     db.execute("INSERT INTO acquisitions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-               (identity,kind,key,version,channel,locator,acquired or at,revision(db),batch,"1",fmt,raw,digest(raw)))
+               (identity,kind,key,version,channel,locator,acquired or at,revision(db),batch,rule,fmt,raw,digest(raw)))
     db.execute("INSERT INTO acquisition_details VALUES(?,?,?)",
                (identity,identity,encode(data.get("attachments",[]))))
     return version,"conflict" if conflict else "updated" if old else "created"
@@ -171,6 +184,8 @@ def purge(db,plan):
     if has_search(db):
         db.execute("DELETE FROM search WHERE kind=? AND id=?",(kind,key))
     if kind=="content":
+        if db.execute("PRAGMA user_version").fetchone()[0]>=2:
+            db.execute("DELETE FROM news_index WHERE item=?",(key,))
         db.execute("DELETE FROM objects WHERE kind='observation' AND id=?",(key,))
         db.execute("DELETE FROM members WHERE id=?",(key,))
         db.execute("DELETE FROM objects WHERE kind='lead' AND id=?",(key,))

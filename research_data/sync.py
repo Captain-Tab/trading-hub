@@ -6,6 +6,7 @@ from .contracts import ROOT, Rejected, digest, encode, instant, require, unique
 from .storage import database, revision, advance, remember, previous, current
 from .versions import active, evidence, ingest
 from .sources import x_source
+from .safety import PrecheckRejected, issue
 
 PAGE=10
 BRIDGE=ROOT/"tools/x-post/research-bridge.mjs"
@@ -48,7 +49,7 @@ def check_source(db,author):
     return row
 
 
-def plan_page(db,scope):
+def plan_page(db,scope,refresh=False):
     from .adapters.x import valid_id
     mode=scope["mode"]
     require(mode in ("all","recent","timeline","user","ids","counts"))
@@ -72,6 +73,11 @@ def plan_page(db,scope):
         row=current(db,"content",post)
         require(active(db,"content",post) and (not row or not row["conflict"]),"restricted")
         return dict(scope,start=left,end=right)
+    if refresh:
+        exact=dict(scope,start=left,end=right)
+        saved=db.execute("SELECT cursor FROM windows WHERE scope=?",(scope_key(exact),)).fetchone()
+        if not saved or not saved["cursor"]:
+            return exact
     for row in db.execute("""SELECT * FROM windows WHERE author=? AND mode=? AND start<? AND stop>?
                          ORDER BY start""",(author,mode,right,left)):
         if row["cursor"]:
@@ -90,7 +96,7 @@ def plan_page(db,scope):
     return dict(scope,start=left,end=right) if left<right else None
 
 
-def commit_page(db,scope,response,at,attempt):
+def commit_page(db,scope,response,at,attempt,refresh=False,ctx=None):
     from .adapters.x import parse, valid_id
     from .sources import bind
     from .storage import save
@@ -116,28 +122,41 @@ def commit_page(db,scope,response,at,attempt):
             save(db,"source",key,data,at)
         return dict(author=author,phase="complete")
     records,issues,cursor=parse(scope,response)
+    checks=[issue(key or digest([attempt,n]),Rejected(reason)) for n,(key,reason) in enumerate(issues)]
     name=scope_key(scope)
     old=db.execute("SELECT * FROM windows WHERE scope=?",(name,)).fetchone()
     history=json.loads(old["history"]) if old else []
-    require(not old or old["cursor"]==scope.get("cursor"),"stale_preview")
+    if refresh and old and not old["cursor"]:
+        history=[]
+    require(not old or old["cursor"]==scope.get("cursor",""),"stale_preview")
     require(not cursor or cursor not in history,"invalid_page")
     if mode!="ids":
         db.execute("""INSERT INTO windows VALUES(?,?,?,?,?,?,?)
                       ON CONFLICT(scope) DO UPDATE SET cursor=excluded.cursor,history=excluded.history""",
                    (name,scope["author"],mode,scope["start"],scope["end"],cursor,encode(history+[cursor])))
     source=x_source(db,scope["author"])
+    from .ledger import native_profile
+    rule,_=native_profile(db,ctx,source,"x")
     for key,data,raw in records:
         data=dict(data,sourceId=source)
         try:
-            _,status=ingest(db,key,data,at,raw=raw,channel="x-api",batch=attempt)
+            _,status=ingest(db,key,data,at,raw=raw,channel="x-api",batch=attempt,rule=rule)
+        except PrecheckRejected as exc:
+            checks.append(issue(key,exc))
+            issues.append((key,str(exc)))
+            continue
         except Rejected as exc:
             if str(exc) in ("restricted","identity_conflict"):
                 db.execute("""INSERT INTO objects(kind,id,revision,restricted) VALUES('content',?,?,1)
                               ON CONFLICT(kind,id) DO UPDATE SET restricted=1""",(key,revision(db)))
+            checks.append(issue(key,exc))
             issues.append((key,str(exc)))
             continue
         if status=="conflict":
             issues.append((key,status))
+        if getattr(ctx,"step",""):
+            from .ledger import native_item
+            native_item(db,ctx,key,raw,"x-api",status)
         if mode!="ids":
             db.execute("INSERT OR IGNORE INTO members VALUES(?,?)",(name,key))
         elif status!="conflict":
@@ -148,7 +167,10 @@ def commit_page(db,scope,response,at,attempt):
                          (SELECT scope FROM windows WHERE author=? AND start<=? AND stop>?)""",args)
     db.executemany("INSERT INTO gaps VALUES(?,?,?,1)",[(name,key,why) for key,why in issues])
     missing=db.execute("SELECT coalesce(sum(amount),0) FROM gaps WHERE scope=?",(name,)).fetchone()[0]
-    return dict(phase="partial" if missing or cursor else "complete",gaps=missing,cursor=cursor)
+    result=dict(phase="partial" if missing or cursor else "complete",gaps=missing,cursor=cursor)
+    if getattr(ctx,"step",""):
+        result["issues"]=checks
+    return result
 
 
 def pending_key(page):
@@ -199,9 +221,12 @@ def run(q,ctx):
             require(action!="resume","unknown_attempt")
         scope=q["scope"]
         require(set(scope)<={"mode","author","handle","start","end","id","directory"})
-        page=plan_page(db,scope)
+        refresh=getattr(ctx,"refresh",False)
+        page=plan_page(db,scope,refresh)
         options=q.get("data",{})
         manifest=digest([scope,page,options,revision(db)])
+        if refresh:
+            manifest=digest([manifest,"refresh"])
         pending=unresolved(db,page,options.get("job")) if page else None
         gaps=window_gaps(db,scope)
         if not write:
@@ -212,7 +237,11 @@ def run(q,ctx):
         require(not pending,"commit_unknown")
         require(manifest==q["manifest"],"stale_preview")
         if not page:
-            return remember(db,cmd,dict(phase="partial" if gaps else "complete",gaps=gaps,requests=0))
+            result=dict(phase="partial" if gaps else "complete",gaps=gaps,requests=0)
+            if getattr(ctx,"step",""):
+                from .ledger import native_finish
+                native_finish(db,ctx,result)
+            return remember(db,cmd,result)
         count={"ids":1,"user":0,"counts":0}.get(page["mode"],PAGE)
         require(type(options["caps"]["posts"]) is int and isinstance(options["caps"]["usd"],str))
         if not ctx.transport and page["mode"]!="user":
@@ -226,14 +255,17 @@ def run(q,ctx):
         raise Rejected("commit_unknown")
     try:
         with database(ctx.root,True) as db:
-            require(page==plan_page(db,scope),"stale_preview")
+            require(page==plan_page(db,scope,refresh),"stale_preview")
             advance(db)
-            result=commit_page(db,page,response,ctx.clock(),attempt)
+            result=commit_page(db,page,response,ctx.clock(),attempt,refresh,ctx)
             if page["mode"] in {"all","recent","timeline"}:
                 result["gaps"]=window_gaps(db,scope)
                 if result["gaps"] or plan_page(db,scope):
                     result["phase"]="partial"
             db.execute("UPDATE attempts SET status='committed' WHERE id=?",(attempt,))
+            if getattr(ctx,"step",""):
+                from .ledger import native_finish
+                native_finish(db,ctx,result)
             return remember(db,cmd,dict(result,reserved=total,requests=1))
     except (ValueError,KeyError,TypeError,AttributeError,IndexError):
         with database(ctx.root,True) as db:

@@ -1,6 +1,7 @@
 """独立公司快照与历史对照使用不同输入，默认只预览。"""
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -10,23 +11,32 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"tools"))
-from research_core import ROOT, call, cli, digest, encode, instant, snapshots, symbol
+from research_core import ROOT, MissingSnapshot, call, cli, digest, encode, instant, snapshots, symbol, valid_duration
+sys.path.insert(0, str(ROOT))
 from judgment import assess, consensus_record
+from research_analysis import company_method
+from research_analysis.evidence import evaluate_claims, visible_sources
 
 
-def publish(root, key, kind, report):
+def archive_path(root, key, kind, version, create=False):
     symbol(key)
     folder = root
     for part in ("study","company",key.replace(":","-")):
         folder = folder/part
         if folder.is_symlink():
             raise ValueError("档案目录不可信")
-        folder.mkdir(exist_ok=True,mode=0o700)
-    path = folder/f"{kind}-{digest(report)}.json"
+        if create:
+            folder.mkdir(exist_ok=True,mode=0o700)
+    path = folder/f"{kind}-{version}.json"
     if path.is_symlink():
         raise ValueError("版本路径无效")
+    return path
+
+
+def publish(root, key, kind, report):
+    path = archive_path(root, key, kind, digest(report), create=True)
     if not path.exists():
-        with tempfile.NamedTemporaryFile(dir=folder,delete=False) as temp:
+        with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as temp:
             temp.write(encode(report))
             temp.flush()
             os.fsync(temp.fileno())
@@ -47,6 +57,108 @@ def inputs(req,root,key,store):
         if name in ref:
             options[name]=ref[name]
     return call(store+"-data",options,root)
+
+
+def filing_sources(company):
+    rows = []
+    for filing in company["reports"] + company["announcements"]:
+        meta = dict(instrument=company["instrument"], version=company["version"],
+                    collectedAt=company["collectedAt"], accession=filing["accession"], form=filing["form"],
+                    knownAt=filing["knownAt"], period=filing["period"], source=filing["source"])
+        for name, item in filing["values"].items():
+            rows.append(dict(meta, location=name, value=item["value"], unit=item["unit"], start=item.get("start")))
+        if filing.get("items"):
+            rows.append(dict(meta, location="items", value=filing["items"]))
+    return rows
+
+
+def annual_profit(report):
+    # 年报覆盖最近完整年度，单季和年初至今数值不能充当滚动净利润。
+    if not report or not report["form"].startswith("10-K"):
+        return None
+    profit = report["values"].get("netIncome")
+    if profit and valid_duration(report["form"], profit.get("start"), report["period"]):
+        return profit["value"]
+    return None
+
+
+def compare_revision(root, report, version):
+    if not re.fullmatch("[0-9a-f]{64}", version):
+        raise ValueError("原研究版本无效")
+    path = archive_path(root, report["instrument"], "operating", version)
+    prior = json.loads(path.read_bytes())
+    if digest(prior) != version or prior["instrument"] != report["instrument"]:
+        raise ValueError("原研究版本不匹配")
+    if prior["question"] != report["question"] or instant(prior["cutoff"]) >= instant(report["cutoff"]):
+        raise ValueError("复查须使用原问题和更晚的研究时点")
+    if report["asOf"]:
+        if "references" in prior:
+            raise MissingSnapshot("临时资料摘要不可用于系统回放")
+        snapshots(root, "company", "source", report["instrument"],
+                  version=prior["versions"]["company"], as_of=report["asOf"])
+    old = {item["id"]: item["status"] for item in prior["analysis"]["claims"]}
+    new = {item["id"]: item["status"] for item in report["analysis"]["claims"]}
+    changes = [dict(id=key, before=old.get(key), after=new.get(key))
+               for key in sorted(old.keys() | new.keys()) if old.get(key) != new.get(key)]
+    return dict(previous=version, changes=changes,
+                addedFilings=sorted(set(report["filings"]) - set(prior["filings"])))
+
+
+def operating_archive(req, report):
+    source = req.get("inputs", {}).get(req["instrument"], {}).get("company", {}).get("sourceData")
+    if not source or req.get("sync") is True:
+        return report
+    links = [f["source"] for f in source["filings"] if f["accession"] in report["filings"]]
+    reference = dict(uris=links, digest=report["versions"]["company"], reusable=False,
+                     verifiedAt=datetime.now(timezone.utc).isoformat())
+    summary = {k: report[k] for k in ("instrument", "question", "cutoff", "asOf", "versions", "filings", "metrics")}
+    claims = [dict(id=c["id"], status=c["status"], refs=[{k: r[k] for k in ("accession", "version", "location")}
+              for r in c["refs"]]) for c in report["analysis"]["claims"]]
+    return dict(summary, references=[reference], analysis={**report["analysis"], "claims": claims})
+
+
+def operating_report(req, root):
+    key, cutoff, question = req["instrument"], req["cutoff"], req["question"]
+    if not isinstance(question, str) or not question.strip():
+        raise ValueError("需要经营问题")
+    if "valuation" in req or "method" in req:
+        raise ValueError("估值或显式评级请使用完整报告")
+    as_of = req.get("asOf")
+    ref = req.get("inputs", {}).get(key, {}).get("company", {})
+    if "sourceData" in ref and "version" in ref and digest(ref["sourceData"]) != ref["version"]:
+        raise ValueError("临时材料与指定版本不一致")
+    report = dict(instrument=key, question=question, cutoff=cutoff, asOf=as_of, gaps=[])
+    try:
+        company = inputs(req, root, key, "company")
+    except MissingSnapshot as error:
+        report["gaps"].append(str(error))
+        company = dict(reports=[], announcements=[], version=None, name=None)
+    facts = filing_sources(company)
+    filings = [f["accession"] for f in company["reports"] + company["announcements"]]
+    metrics, growth, current = None, None, None
+    if company["reports"]:
+        metrics = call("financial-metrics", dict(company=company, cutoff=cutoff), root)
+        current = company["reports"][-1]
+        growth = metrics["metrics"].get("revenueGrowth", {}).get("value")
+    else:
+        report["gaps"].append("缺少截止前财报")
+    method = company_method(cutoff, growth=growth, unit="ratio", profit_ttm=annual_profit(current))
+    if req.get("historicalMethod") is True and method["retrospective"]:
+        method = None
+        report["gaps"].append("当时没有可用的方法版本")
+    claims = evaluate_claims(req.get("claims", []), facts, cutoff, as_of)
+    if not claims:
+        report["gaps"].append("缺少逐项核对，当前仅提供事实与待核问题")
+    for claim in claims:
+        report["gaps"].extend(claim["id"] + " " + gap for gap in claim["gaps"])
+    report.update(name=company["name"], filings=filings, facts=facts, metrics=metrics,
+                  versions={"company": company["version"]}, analysis=dict(method=method, claims=claims))
+    if "reviewOf" in req:
+        try:
+            report["analysis"]["review"] = compare_revision(root, report, req["reviewOf"])
+        except MissingSnapshot as error:
+            report["gaps"].append(f"无法回放原研究依据，{error}")
+    return report
 
 
 def company_report(req,root):
@@ -82,7 +194,9 @@ def company_report(req,root):
         method = req["method"]
         sources = {f["source"] for f in company["reports"]+company["announcements"]}
         record = consensus_record(req,sources | {quote["source"]})
-        decision = assess({**method,"missing":gaps or method.get("missing")},set(evidence),record)
+        selected = visible_sources(filing_sources(company), cutoff, req.get("asOf"))
+        decision = assess({**method,"missing":gaps or method.get("missing")}, set(evidence), record,
+                          cutoff=cutoff, selected=selected, as_of=req.get("asOf"))
         if "missing" in decision["expectation"]:
             gaps.append(decision["expectation"]["missing"])
         result.update(judgment=decision,method=method)
@@ -148,6 +262,11 @@ def compare(req,root):
 
 def run(request,root=ROOT):
     kind = request.get("kind","company")
+    if kind == "operating":
+        report = operating_report(request, root)
+        if request.get("save") is True and not report["gaps"]:
+            report["path"] = publish(root, request["instrument"], kind, operating_archive(request, report))
+        return {**report, "phase": "partial" if report["gaps"] else "complete"}
     if kind not in ("company","comparison"):
         raise ValueError("请求类型无效")
     report = (compare if kind=="comparison" else company_report)(request,root)

@@ -1,10 +1,15 @@
 """可选研究方法。交易指令不属于本入口。"""
-from datetime import date
+import sys
 from decimal import Decimal
 from math import isfinite
 from urllib.parse import urlsplit
 
-from research_core import digest, instant, verified
+from research_core import ROOT, digest, instant, verified
+
+# 旧调用方可从项目外直接导入评级脚本。
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from research_analysis.evidence import pending_review, supported_review
 
 
 def resource_key(uri):
@@ -51,7 +56,7 @@ def expectation(forecast,consensus,evidence,record):
                 forecast=forecast,consensus=consensus)
 
 
-def assess(case,evidence,record=None):
+def assess(case,evidence,record=None, *, cutoff=None, selected=None, as_of=None):
     reasons = []
     veto = case.get("veto",[])
     gap = expectation(case.get("forecast"),case.get("consensus"),evidence,record)
@@ -62,6 +67,11 @@ def assess(case,evidence,record=None):
         gate = gates.get(name,{})
         if gate.get("status") not in ("pass","partial") or gate.get("source") not in evidence:
             reasons.append(name+" 未通过或无证据")
+        if "review" in gate:
+            review = gate["review"]
+            if (not supported_review(review, selected or {}, cutoff, as_of)
+                    or review["accession"] != gate.get("source")):
+                reasons.append(name+" 关键证据未获支持")
     if case.get("active") is not True:
         reasons.append("瓶颈有效性未知")
     if case.get("stage") not in ("ramp","mature","certification") or case.get("dilutionCovered") is not True:
@@ -83,9 +93,11 @@ def assess(case,evidence,record=None):
                            or not rule["threshold"].strip()):
             continue
         try:
-            date.fromisoformat(rule["date"])
+            overdue = pending_review(rule, cutoff, selected or {}, as_of)
         except (TypeError,ValueError):
             continue
+        if overdue:
+            reasons.append(rule["metric"] + " 到期未核，待复查")
         checks.add((rule["metric"],rule["operator"],str(rule["threshold"])))
         if number:
             quantitative = True

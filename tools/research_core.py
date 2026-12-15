@@ -18,11 +18,21 @@ NAMES = ("market-data", "market-analysis", "event-performance", "company-data",
          "financial-metrics", "valuation")
 
 
+class MissingSnapshot(ValueError):
+    """本地没有符合版本和取得时点的资料。"""
+
+
 def valid_duration(form, start, end):
     if not start:
         return False
     days = (date.fromisoformat(end)-date.fromisoformat(start)).days+1
     return 80 <= days <= 100 if form.startswith("10-Q") else 350 <= days <= 380
+
+
+def valid_metric_period(name, form, start, end):
+    if name not in ("revenue", "grossProfit", "netIncome", "operatingIncome"):
+        return True
+    return valid_duration(form, start, end)
 
 
 def instant(value):
@@ -85,7 +95,7 @@ def snapshots(root, store, kind, key, value=None, version=None, as_of=None):
     if folder.is_symlink() or path.is_symlink():
         raise ValueError("拒绝符号链接")
     if value is None and not path.exists():
-        raise ValueError("本地缺少快照")
+        raise MissingSnapshot("本地缺少快照")
     if value is not None:
         folder.mkdir(mode=0o700, exist_ok=True)
     mode = "ro" if value is None else "rwc"
@@ -106,7 +116,9 @@ def snapshots(root, store, kind, key, value=None, version=None, as_of=None):
                           AND (? IS NULL OR version=?) AND (? IS NULL OR collected<?)
                           ORDER BY collected DESC,rowid DESC LIMIT 1""",
                          (kind,key,version,version,as_of,instant(as_of).isoformat() if as_of else None)).fetchone()
-        if not row or hashlib.sha256(row[2]).hexdigest() != row[0]:
+        if not row:
+            raise MissingSnapshot("缺少有效版本")
+        if hashlib.sha256(row[2]).hexdigest() != row[0]:
             raise ValueError("缺少有效版本")
         return {"version":row[0], "collectedAt":row[1], "data":json.loads(row[2])}
 

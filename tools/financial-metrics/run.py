@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from research_core import cli, instant, valid_duration
+from research_core import cli, instant, valid_metric_period
 
 
 def run(request,root):
@@ -22,9 +22,8 @@ def run(request,root):
         item = report["values"].get(name) if report else None
         if not item or item["unit"] != ("shares" if name=="shares" else "USD"):
             return None
-        if name in ("revenue","grossProfit","netIncome","operatingIncome"):
-            if not valid_duration(report["form"],item.get("start"),report["period"]):
-                return None
+        if not valid_metric_period(name, report["form"], item.get("start"), report["period"]):
+            return None
         return Decimal(str(item["value"]))
 
     def ratio(name,a,b,growth=False):

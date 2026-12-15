@@ -1,5 +1,7 @@
 import json
 import sqlite3
+import subprocess
+import sys
 from contextlib import closing
 from unittest.mock import patch
 
@@ -77,6 +79,14 @@ class Boundaries(fixtures.unittest.TestCase):
                     social_event(self.root,"e1",1)
                 self.assertEqual(json.loads(db.execute("SELECT payload FROM events").fetchone()[0]),event)
 
+    def test_legacy_assess_outside_project(self):
+        script = ("import sys; sys.path[:0] = sys.argv[1:]; from judgment import assess; "
+                  "print(assess({}, set())['level'])")
+        result = subprocess.check_output(
+            [sys.executable, "-I", "-B", "-c", script, fixtures.ROOT / "tools",
+             fixtures.ROOT / "skills/research-company/scripts"], cwd=self.root, text=True)
+        self.assertEqual(result.strip(), "yellow")
+
     def test_independent_consensus(self):
         req = dict(self.request(),sync=False,save=False)
         report = run(req,self.root)
@@ -95,6 +105,21 @@ class Boundaries(fixtures.unittest.TestCase):
         def level(**overrides):
             return run(dict(req,method=dict(method,**overrides)),self.root)["judgment"]["level"]
         self.assertEqual(level(),"green")
+        due = dict(method["tests"][0], date="2026-03-20")
+        other = method["tests"][1]
+        self.assertEqual(level(tests=[due, other]), "yellow")
+        self.assertEqual(level(tests=[dict(due, date="2020-01-01"), other]), "yellow")
+        review = dict(accession=source, version=report["versions"]["company"], location="revenue",
+                      direction="support", reason="核对原披露的销售额", checkedAt="2026-03-19T12:00:00Z")
+        past = dict(due, date="2026-03-19", review=review)
+        self.assertEqual(level(tests=[past, other]), "green")
+        for invalid in (dict(review, checkedAt="bad"), dict(review, metric="orders")):
+            self.assertEqual(level(tests=[*method["tests"], dict(past, review=invalid)]), "yellow")
+        self.assertEqual(level(tests=[dict(past, review=dict(review, version="bad")), other]), "yellow")
+        self.assertEqual(level(tests=[due, other], veto=["真实否决"]), "red")
+        for direction in ("unknown", "oppose", "conflict"):
+            gate = dict(method["gates"]["bottleneck"], review=dict(review, direction=direction))
+            self.assertEqual(level(gates=dict(method["gates"], bottleneck=gate)), "yellow")
         incomplete = run(dict(req,save=True,method=dict(method,consensusEvidence=None)),self.root)
         self.assertEqual(incomplete["phase"],"partial")
         self.assertNotIn("path",incomplete)

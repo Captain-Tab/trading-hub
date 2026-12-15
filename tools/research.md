@@ -27,3 +27,21 @@ inputs 按证券标识再按 market 或 company 分组，每项传 {version} 或
 均线与事件共用 holidays、earlyCloses。按截止前最近 N 个应收盘日计算，缺日不前移。回放 asOf 同时约束行情、披露和 X 原帖采集时间。正常研究入口返回 phase，partial 时先查看 gaps 或错误原因。
 
 Serenity 预期差须独立核实共识来源。method.consensusEvidence 填 kind=consensus、instrument、publisher、uri、knownAt、metric、period、unit、value，consensus.source 使用 research_core.digest(record)。预测、关卡和信号引用本次披露编号。脚本只做离线一致性检查，不能验证发布者声明，不能将新提供的共识用于系统回放。完整调用见 skills/research-company/tests/test_boundaries.py。
+
+<a id="operating"></a>
+
+## 只研究经营情况
+
+从项目根目录预览。默认只使用可见的公司快照。
+
+```bash
+python3 -B skills/research-company/scripts/research.py <<'JSON'
+{"kind":"operating","instrument":"NASDAQ:MU:STOCK:USD","question":"最近一季毛利率是否超过六成？","cutoff":"2026-03-20T00:00:00Z"}
+JSON
+```
+
+1. 从 facts 取同季 grossProfit 和 revenue，核对 metrics 中的公式、原值和单位。将 versions.company 固定为 inputs 下对应证券的 company.version。首次没有 claims 时为 partial，analysis.method.questions 给出待核问题，不发布档案。
+2. 将核对结果随原请求提交。每个 claims 元素含唯一 id、kind（fact 或 hypothesis）、text、instrument、period、所引原值的 unit 和 refs。每条引用从 facts 复制 accession、version、location 和可选 value，补上 direction（support、oppose、unknown）及 reason。支持与反对并存时程序可输出 conflict。方向来自原文核对，不能直接指定最终 status。
+3. 用 alternative 写最有力的替代解释，用 gaps 列关键缺口。缺口使该项变为 unknown，报告保留其余判断。资料齐全但无法区分解释时允许 complete 且结论为 unknown。tests 列出 metric、date、action 及适用的 operator、threshold。到期后在原条件的 review 中填写该项已核实的引用、方向和 checkedAt，时间必须落在检查日开始至截止前。核实反证也能完成复查。若 review 提供 metric，必须与原条件一致。旧 method 的 tests 及各关 gates 也支持 review，关键核对未获支持时不能为绿。
+4. 公开时间须早于 cutoff。asOf 另限取得时间且排除临时资料。使用现行方法回看生效前资料时 retrospective 为真。要求当时已生效的方法可传 historicalMethod=true，不可用时会列缺口。
+5. save=true 只发布完整结果。未同步的外部输入仅留摘要和引用。复查用 operating- 文件名中的 64 位摘要作为 reviewOf，沿用原问题、稳定主张编号和更晚的 cutoff。analysis.review 列出新增披露和判断变化。系统回放同时限制旧报告的依据，旧版快照尚未取得或只有未同步摘要时返回 partial，不展示旧结论。见[可执行请求示例](../skills/research-company/tests/test_operating.py)。

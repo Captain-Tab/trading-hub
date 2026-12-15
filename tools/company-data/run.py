@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from research_core import valid_duration, cli, dataset, instant, symbol
+from research_core import valid_metric_period, cli, dataset, instant, symbol
 
 TAGS = {
     "revenue":"RevenueFromContractWithCustomerExcludingAssessedTax",
@@ -14,7 +14,6 @@ TAGS = {
     "shares":"CommonStockSharesOutstanding", "cashFlowYtd":"NetCashProvidedByUsedInOperatingActivities",
     "capexYtd":"PaymentsToAcquirePropertyPlantAndEquipment",
 }
-FLOW = {"revenue","grossProfit","netIncome","operatingIncome"}
 
 
 def sec_source(submissions, facts, instrument, since, until):
@@ -43,9 +42,8 @@ def sec_source(submissions, facts, instrument, since, until):
                 for fact in facts["facts"]["us-gaap"].get(tag,{}).get("units",{}).get(unit,[]):
                     if fact["accn"] != accession or fact["end"] != period or fact["form"] != form:
                         continue
-                    if name in FLOW:
-                        if not valid_duration(form, fact.get("start"), period):
-                            continue
+                    if not valid_metric_period(name, form, fact.get("start"), period):
+                        continue
                     candidates.append(dict(tag=tag,value=fact["val"],unit=unit,start=fact.get("start")))
                 if len(candidates)==1:
                     values[name]=candidates[0]

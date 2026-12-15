@@ -84,6 +84,9 @@ def validate(q, ctx):
             require(set(q.get("filters",{})) <= {"platform","sourceId","tag","text"})
     elif a=="get":
         allowed={"id","version"}
+        if r=="source":
+            allowed.add("mode")
+            require(q.get("mode","brief")=="brief")
         if r in {"content","annotation","event"}:
             allowed.update({"cutoff","asOf"})
         if r in {"content","annotation"}:

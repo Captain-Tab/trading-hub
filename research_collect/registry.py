@@ -23,6 +23,11 @@ def read(q,ctx):
     return result
 
 
+def source_identity(key,ctx):
+    # 采集只核对身份和修订，无需为统计可读数量而扫描全部历史。
+    return read(dict(resource="source",action="get",id=key,mode="brief"),ctx)
+
+
 def submit(q,ctx):
     return read(q,replace(ctx,grant=q["resource"]+"."+q["action"],binding=digest(q)))
 

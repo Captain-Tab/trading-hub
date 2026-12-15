@@ -34,7 +34,7 @@ def read(db,q,root):
         return event
     if q["action"]=="get":
         result=inspect_row(db,current(db,kind,key,q.get("version")))
-        if kind=="source":
+        if kind=="source" and q.get("mode")!="brief":
             result["stats"]=describe(db,key)
         return result
     return list_objects(db,q)

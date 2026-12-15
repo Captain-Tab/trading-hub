@@ -55,12 +55,22 @@ def window_covered(db,scope,route,endpoint,rev):
     return left>=right
 
 
+def matches_material(scope,item):
+    for field in ("category","authority","documentType","documentId"):
+        if scope.get(field) and scope[field]!=item.get(field):
+            return False
+    return "periods" not in scope or item.get("period") in scope["periods"]
+
+
 def coverage(db,q,ctx):
     scope=q["scope"]
     snap=revision(db)
     where,args=version_clause("content",scope,snap)
     where.append("coalesce(c.category,json_extract(v.payload,'$.category'))=?")
     args.append(scope["category"])
+    if "start" in scope:
+        where.append("v.published>=? AND v.published<?")
+        args.extend((instant(scope["start"]),instant(scope["end"])))
     sql="""SELECT DISTINCT v.id, v.version,c.acquisition,c.endpoint,c.revision,c.period,c.document_type
              FROM versions v LEFT JOIN acquisitions a ON a.kind=v.kind AND a.item=v.id AND a.version=v.version
              LEFT JOIN collection_evidence c ON c.acquisition=a.id WHERE """+" AND ".join(where)
@@ -82,6 +92,13 @@ def coverage(db,q,ctx):
             data.update(entityIds=route.get("entityIds",[]))
         if "entityId" in scope and scope["entityId"] not in data.get("entityIds",[]):
             continue
+        # 以获取当时的入口修订为准，先排除无关材料，再读取原件。
+        extra={k:data.get(k) for k in ("authority","period","documentType","locator","publishedRevision","category")}
+        if record["endpoint"]:
+            extra.update(period=record["period"],documentType=record["document_type"],
+                         documentId=route.get("documentId"),category=route["category"],authority=route["authority"])
+        if not matches_material(scope,extra):
+            continue
         request={k:scope[k] for k in ("asOf","cutoff") if k in scope}
         if record["acquisition"]:
             request["acquisitionId"]=record["acquisition"]
@@ -94,10 +111,7 @@ def coverage(db,q,ctx):
             info.update(entityIds=[e for e in route["entityIds"] if active(db,"entity",e)])
         projection=render(row,info,entry,{"mode":q.get("mode","brief"),"maxChars":q.get("maxChars",20000)})
         key=projection.pop("id")
-        extra={k:info.get(k) for k in ("authority","period","documentType","locator","publishedRevision","category")}
         if record["endpoint"]:
-            extra.update(period=record["period"],documentType=record["document_type"],
-                         documentId=route.get("documentId"),category=route["category"],authority=route["authority"])
             if "start" in scope and route["method"]=="x":
                 window=(record["endpoint"],record["revision"])
                 if window not in windows:

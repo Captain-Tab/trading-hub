@@ -1,6 +1,6 @@
 import json
 from .contracts import digest, encode, instant, require, Rejected
-from .safety import verify, DEFAULT_RULE
+from .safety import verify_material, verify_archived, DEFAULT_RULE
 from .storage import current, save, revision, has_search, local
 
 
@@ -30,9 +30,7 @@ def evidence(db,row,as_of=None,acquisition=None,snapshot=None,channels=None):
             continue
         if digest(entry["raw"]) != entry["digest"]:
             continue
-        projection=verify(entry["raw"],entry["format"],rule=entry["rule"])
-        require(not isinstance(projection,tuple) or projection[1]==row["body"],"restricted")
-        verify(row["body"].encode(),"txt",rule=entry["rule"])
+        verify_archived(entry,row["body"],row["body_hash"])
         return entry
     raise Rejected("missing_evidence")
 
@@ -55,11 +53,8 @@ def ingest(db,key,data,at,*,kind="content",raw=None,fmt="json",channel="manual",
         import re
         require(isinstance(key,str) and re.fullmatch(r"x:[0-9]{1,20}",key))
     raw = raw if raw is not None else encode(data).encode()
-    projection=verify(raw,fmt,rule=rule)
     body = data["summary" if kind=="annotation" else "text"]
-    require(isinstance(body,str) and body.strip())
-    require(not isinstance(projection,tuple) or projection[1]==body,"restricted")
-    verify(body.encode(),"txt",rule=rule)
+    verify_material(raw,fmt,rule,body)
     source = data["provider" if kind=="annotation" else "sourceId"]
     require(isinstance(source,str) and source and active(db,"source",source),"restricted")
     require(active(db,"channel",channel),"restricted")

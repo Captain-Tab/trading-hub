@@ -1,11 +1,13 @@
 """调用项目内的原件预检器，不采信输入中的检查结论。"""
 import re
 import sys
+from collections import OrderedDict
+from threading import Lock
 from functools import lru_cache
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
-from .contracts import ROOT, Rejected, require
+from .contracts import ROOT, Rejected, require, digest
 
 SECRET = re.compile(rb'(?i)(authorization|bearer|api[_-]?key|access[_-]?token|password|secret)["\s]*[:= ]+\s*["\']?[^\s",}]{4,}')
 
@@ -52,6 +54,9 @@ def issue(item,exc):
 _checks=ContextVar("material_checks",default=None)
 CACHE_ENTRIES=16
 CACHE_ITEM_LIMIT=2*1024*1024
+ARCHIVE_CHECK_LIMIT=2048
+_archive_checks=OrderedDict()
+_archive_lock=Lock()
 
 
 @contextmanager
@@ -122,11 +127,10 @@ def _inspect(raw,fmt,rule,version,rules):
         # 原件保留原判定。只检查并返回提取后的标题、正文和时间，绝不返回待复核的 HTML。
         title,body,date=extract(sample.text)
         for text in (title,body):
-            projection=check.inspect_bytes(name,"visible.txt",text.encode())
-            if contains_secret(text.encode(),rule):
-                return sample,"BLOCK",None,"credential"
-            if check.consume_checked(projection,projection.record()) is None:
-                return sample,projection.result.status,None,projection.result.finding
+            # 固定进入纯文本分支，后续交接同一正文时复用本次检查。
+            _,verdict,visible,reason=inspect_material(text.encode(),"txt",rule)
+            if verdict!="PASS" or visible is None:
+                return sample,verdict,None,reason
         return sample,"PASS",(title,body,date),"static_text"
     return sample,status,check.consume_checked(sample,sample.record()),sample.result.finding
 
@@ -136,3 +140,33 @@ def verify(raw, fmt="json", *, rule=DEFAULT_RULE):
     if status!="PASS" or text is None:
         raise PrecheckRejected(status if status!="PASS" else "UNVERIFIED",reason,sample.result.missing)
     return text
+
+
+def verify_material(raw,fmt,rule,body):
+    projection=verify(raw,fmt,rule=rule)
+    require(isinstance(body,str) and body.strip())
+    if isinstance(projection,tuple):
+        # 静态网页提取时已经逐字检查标题和正文，仅允许完全相同的正文。
+        require(projection[1]==body,"restricted")
+        return
+    verify(body.encode(),"txt",rule=rule)
+
+
+def verify_archived(entry,body,body_hash):
+    """调用方已核对两端字节及可见性。进程内只保留成功核验的指纹。"""
+    check=checker()
+    fmt,rule=entry["format"],entry["rule"]
+    key=None
+    if "."+fmt in check.scanner.TEXT:
+        key=digest([entry["id"],entry["version"],entry["digest"],body_hash,
+                    fmt,rule,check.VERSION,check.RULES])
+        with _archive_lock:
+            if key in _archive_checks:
+                _archive_checks.move_to_end(key)
+                return
+    verify_material(entry["raw"],fmt,rule,body)
+    if key is not None:
+        with _archive_lock:
+            _archive_checks[key]=None
+            if len(_archive_checks)>ARCHIVE_CHECK_LIMIT:
+                _archive_checks.popitem(last=False)

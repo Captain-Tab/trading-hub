@@ -2,9 +2,10 @@
 from datetime import datetime
 from itertools import product
 from research_data.catalog import CATEGORIES, AUTHORITY
+from research_data.collection import matches_material
 from research_data.safety import security_profile
 from research_data.contracts import require, instant, digest, Rejected
-from .registry import read, endpoints
+from .registry import read, endpoints, source_identity
 from .contracts import POLICIES
 
 LEVELS=("link","summary","full")
@@ -57,11 +58,9 @@ def resolve(scope,ctx):
 def relevant(s,d):
     if "entityId" in s and s["entityId"] not in d.get("entityIds",[]):
         return False
-    if any(s.get(k) and s[k]!=d.get(k) for k in ("category","authority","documentType","documentId")):
+    if not matches_material(s,d):
         return False
     if any(k+"s" in s and d.get(k) not in s[k+"s"] for k in ("sourceId","endpointId")):
-        return False
-    if "periods" in s and d.get("period") not in s["periods"]:
         return False
     if "cutoff" in s or "start" in s:
         if not d.get("published"):
@@ -182,7 +181,7 @@ def prepare(q,ctx):
         if "periods" in s and d.get("period") and d["period"] not in s["periods"]:
             continue
         try:
-            src=read(dict(resource="source",action="get",id=d["sourceId"]),ctx)
+            src=source_identity(d["sourceId"],ctx)
             reason=deny(q,ctx,d,src)
         except Rejected:
             src={}

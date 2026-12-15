@@ -1,7 +1,7 @@
 """以独立子操作键调用资料库原有的收费同步与本地导入。"""
 from dataclasses import replace
 from research_data.contracts import require, Rejected, digest
-from .registry import read, submit
+from .registry import read, submit, source_identity
 
 
 def child(run,q,d):
@@ -12,7 +12,7 @@ def command(ctx,d,s,q):
     scope={k:s[k] for k in ("start","end") if k in s}
     if d["method"]=="x":
         require("start" in scope and "end" in scope)
-        source=read(dict(resource="source",action="get",id=d["sourceId"]),ctx)
+        source=source_identity(d["sourceId"],ctx)
         scope.update(author=source["externalId"],handle=source["handle"],mode="all")
         return dict(resource="sync",action="preview",scope=scope,data=ctx.budget)
     scope["includeImages"]=q.get("includeImages",False)

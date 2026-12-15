@@ -1,7 +1,7 @@
 """只在显式 commit 中访问入口，任务收据与临时交付分离。"""
 from research_data.contracts import require, Rejected, instant
 from .planner import prepare, evaluate, relevant, deny
-from .registry import read
+from .registry import read, source_identity
 
 
 def project(items,q):
@@ -22,7 +22,7 @@ def project(items,q):
 
 def check_route(q,ctx,d):
     current=read(dict(resource="endpoint",action="get",id=d["id"]),ctx)
-    src=read(dict(resource="source",action="get",id=d["sourceId"]),ctx)
+    src=source_identity(d["sourceId"],ctx)
     require((current["revision"],src["revision"])==(d["revision"],d["sourceRevision"]),"stale_preview")
     require(not deny(q,ctx,current,src),"approval_required")
 

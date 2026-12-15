@@ -4,7 +4,7 @@ from decimal import Decimal, InvalidOperation
 from math import isfinite
 
 from research_knowledge import checklist
-from tools.research_core import instant, valid_metric_period, symbol, valid_duration
+from tools.research_core import instant, valid_metric_period, symbol
 
 
 def growth_percent(value, unit):
@@ -31,30 +31,39 @@ def company_method(cutoff, *, growth=None, unit=None, profit_ttm=None, stage="un
             "retrospective": day < date.fromisoformat(selected["effective"])}
 
 
+def investigation(checks, candidates, method):
+    """只返回本轮需要区分的解释与取证要求，机会方向由研究者核实。"""
+    if not method:
+        return {}
+    alerts = checks["alerts"] if checks else {}
+    leads = checks["leads"] if checks else {}
+    result = dict(questions=list(dict.fromkeys([*alerts.values(),*leads.values()])))
+    if candidates or leads:
+        cards = checklist("industry",version=method["version"])["cards"]
+        result["chain"] = [card for card in cards if card["id"] == "industry"]
+    return result
+
+
 def filing_sources(company):
     rows = []
     for filing in company["reports"] + company["announcements"]:
         meta = dict(instrument=company["instrument"], version=company["version"],
                     collectedAt=company["collectedAt"], accession=filing["accession"], form=filing["form"],
                     knownAt=filing["knownAt"], period=filing["period"], source=filing["source"])
+        if filing["form"] == "424B4":
+            meta.update(basis=filing["basis"], table=filing["location"])
+            for quarter in filing.get("comparatives", []):
+                for name, item in quarter["values"].items():
+                    rows.append(dict(meta, period=quarter["period"], value=item["value"], unit=item["unit"],
+                                     start=item.get("start"), location=f"comparatives/{quarter['period']}/{name}"))
         for name, item in filing["values"].items():
             row = dict(meta, location=name, value=item["value"], unit=item["unit"], start=item.get("start"))
-            if name in ("cash", "debt", "assetsCurrent", "liabilitiesCurrent", "shares"):
+            if name in ("cash", "debt", "assetsCurrent", "liabilitiesCurrent", "shares", "receivables", "inventory", "assets", "liabilities"):
                 row["pointInTime"] = True
             rows.append(row)
         if filing.get("items"):
             rows.append(dict(meta, location="items", value=filing["items"]))
     return rows
-
-
-def annual_profit(report):
-    # 年报覆盖最近完整年度，单季和年初至今数值不能充当滚动净利润。
-    if not report or not report["form"].startswith("10-K"):
-        return None
-    profit = report["values"].get("netIncome")
-    if profit and valid_duration(report["form"], profit.get("start"), report["period"]):
-        return profit["value"]
-    return None
 
 
 def compatible_period(source):

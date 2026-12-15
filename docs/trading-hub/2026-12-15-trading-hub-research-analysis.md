@@ -6,7 +6,7 @@
 
 ## 1. 现有能力到哪里
 
-[公司研究入口](../../skills/research-company/scripts/research.py#L158)读取公司和行情快照，调用财务、行情与估值工具，返回计算结果、输入版本、披露编号及缺口。[传入可选方法时](../../skills/research-company/scripts/research.py#L187)，脚本再调用[判断校验](../../skills/research-company/scripts/judgment.py#L59)。
+[公司研究入口](../../skills/research-company/scripts/research.py#L176)读取公司和行情快照，调用财务、行情与估值工具，返回计算结果、输入版本、披露编号及缺口。[传入可选方法时](../../skills/research-company/scripts/research.py#L187)，脚本再调用[判断校验](../../skills/research-company/scripts/judgment.py#L59)。
 
 | 当前校验结果 | 触发条件与含义 |
 |---|---|
@@ -32,7 +32,9 @@ B1 提供可复算的公共校验，B2 通过公司入口使用它。B3 将观�
 
 ### B2 · 公司独立研究
 
-目前[完整报告入口](../../skills/research-company/scripts/research.py#L158)会读取行情和估值假设。[经营研究](../../skills/research-company/scripts/research.py#L112)只要求公司、问题和截止时间。需要行情、估值或 Serenity 评级时选择完整报告。先固定独立结论，再查外部标签和观点，避免用预设分类证明自身。
+第五期实测后，经营入口增加[财务信号复算](../../research_analysis/financial.py)。年报加本期累计减上年同期累计需要相邻财年和同一期间口径，单季利润不替代累计值。招股书的实绩比较列沿用同一申报版本。按[公司工具协议](../../tools/research.md#discovery)选择必需指标，区分证据方向、财务缺项与待查机会。
+
+目前[完整报告入口](../../skills/research-company/scripts/research.py#L176)会读取行情和估值假设。[经营研究](../../skills/research-company/scripts/research.py#L114)只要求公司、问题和截止时间。需要行情、估值或 Serenity 评级时选择完整报告。先固定独立结论，再查外部标签和观点，避免用预设分类证明自身。
 
 ```text
 研究问题 + 截止时间 + 方法版本
@@ -124,3 +126,5 @@ B1 提供可复算的公共校验，B2 通过公司入口使用它。B3 将观�
 | [JPM 行业索引](https://www.sec.gov/Archives/edgar/data/19617/000162828026008131/0001628280-26-008131-index.htm)和[年报资本比率表](https://www.sec.gov/Archives/edgar/data/19617/000162828026008131/jpm-20251231.htm) | SIC 6021 选择银行问题。标准法 CET1 比率由 15.7% 降至 14.6% | 风险加权资产增加也能压低比率。需可比信用损失数据。这里仅验证银行选题与披露核对，未扩展交易所 |
 
 **与 Suoha 对照**　复用[上期离线快照](2026-12-15-trading-hub-method-validation.md)核对输入范围。三个样例的 volume_ramp 均为外部标签，当前经营入口未据此认定产品量产。MU 样例来自 9 月，不能证明 3 月的判断。AMD 总收入增速与分部增速口径不同。AXTI 时点股数算出约 86.24%，与季度加权平均股数的结果有别。四例仅覆盖上述问题，不能用来估计投资胜率。
+
+[经营调查](../../tools/research.md#discovery)以可比收入期间为准，分别保留费用性质及前后表格位置。披露关系只作调查线索，不能作为供应商收入的独立证据。招股书现金流按同一申报中的年度和累计数桥接，亏损时保留同窗经营现金流率，现金转换比不适用。

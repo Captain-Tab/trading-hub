@@ -81,6 +81,9 @@ def acquire(q,ctx,d,s,stats):
         if s["required"]=="link":
             item=build(responses[0][1],"json",identity,url,d["documentId"],"",date,"link")
             item["responses"]=[{k:v for k,v in a.items() if k!="raw"} for a in attachments]
+            if ctx.sec_projection and d["save"] == "temporary":
+                # 仅投影已预检的双附件，交付仍受入口复核和公开时点限制。
+                item["company"] = ctx.sec_projection(responses)
             return [item],[]
         fmt="html"
     raw,text=get(url,fmt)

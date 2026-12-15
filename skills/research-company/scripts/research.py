@@ -13,8 +13,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"tools"))
 from research_core import ROOT, MissingSnapshot, call, cli, digest, encode, instant, snapshots, symbol
 sys.path.insert(0, str(ROOT))
+from supplement import disclosed_companies, related_companies, supplement
 from judgment import assess, consensus_record
-from research_analysis.company import annual_profit, company_method, filing_sources
+from research_analysis.company import company_method, filing_sources, investigation
+from research_analysis.financial import health
 from research_knowledge import MethodUnavailable
 from research_analysis.evidence import visible_sources
 from research_analysis.library import review, resolve_origin
@@ -88,7 +90,10 @@ def compare_revision(root, report, version):
     new = {key: item["status"] for key, item in current.items()}
     changes = [dict(id=key, before=old.get(key), after=new.get(key))
                for key in sorted(old.keys() | new.keys()) if old.get(key) != new.get(key)]
-    return dict(previous=version, changes=changes,
+    old_alerts = set((prior["analysis"].get("health") or {}).get("alerts",{}))
+    alerts = set((report["analysis"].get("health") or {}).get("alerts",{}))
+    return dict(previous=version, changes=changes, newAlerts=sorted(alerts-old_alerts),
+                noLongerFlagged=sorted(old_alerts-alerts),
                 addedFilings=sorted(set(report["filings"]) - set(prior["filings"])))
 
 
@@ -109,12 +114,15 @@ def operating_archive(req, report):
     return dict(summary, references=[reference], analysis={**report["analysis"], "claims": claims})
 
 
-def operating_report(req, root):
+def operating_report(req, root, sec_context=None):
     key, cutoff, question = req["instrument"], req["cutoff"], req["question"]
     if not isinstance(question, str) or not question.strip():
         raise ValueError("需要经营问题")
     if "valuation" in req or "method" in req:
         raise ValueError("估值或显式评级请使用完整报告")
+    required = req.get("requiredMetrics", [])
+    if not isinstance(required,list) or not all(isinstance(k,str) and k.strip() for k in required):
+        raise ValueError("必需指标须为名称列表")
     as_of = req.get("asOf")
     ref = req.get("inputs", {}).get(key, {}).get("company", {})
     if "sourceData" in ref and "version" in ref and digest(ref["sourceData"]) != ref["version"]:
@@ -125,17 +133,28 @@ def operating_report(req, root):
     except MissingSnapshot as error:
         report["gaps"].append(str(error))
         company = dict(reports=[], announcements=[], version=None, name=None)
+    if "supplement" in req:
+        progress = supplement(req, root, sec_context, company)
+        report["supplement"] = progress
+        if "sourceData" in progress:
+            company = call("company-data", dict(instrument=key, cutoff=cutoff, sourceData=progress["sourceData"]),root)
+            report["gaps"].clear()
+        if progress["phase"] in ("blocked","partial","unknown"):
+            report["gaps"].append("补缺未完成：" + (progress.get("reason") or ",".join(progress["missing"])))
     facts = filing_sources(company)
     filings = [f["accession"] for f in company["reports"] + company["announcements"]]
-    metrics, growth, current = None, None, None
+    metrics, growth, checks = None, None, None
     if company["reports"]:
         metrics = call("financial-metrics", dict(company=company, cutoff=cutoff), root)
-        current = company["reports"][-1]
+        checks = health(company["reports"],metrics)
         growth = metrics["metrics"].get("revenueGrowth", {}).get("value")
     else:
         report["gaps"].append("缺少截止前财报")
+    available = set(metrics["metrics"]) | set(checks["values"]) if checks else set()
+    report["gaps"].extend("缺少必需指标：" + k for k in sorted(set(required) - available))
     try:
-        method = company_method(cutoff, growth=growth, unit="ratio", profit_ttm=annual_profit(current),
+        method = company_method(cutoff, growth=growth, unit="ratio", profit_ttm=checks and checks["values"].get("netIncomeTtm"),
+                                business=req.get("business","unknown"),
                                 historical=req.get("historicalMethod") is True)
     except MethodUnavailable:
         method = None
@@ -146,7 +165,10 @@ def operating_report(req, root):
     for claim in claims:
         report["gaps"].extend(claim["id"] + " " + gap for gap in claim["gaps"])
     report.update(name=company["name"], filings=filings, facts=facts, metrics=metrics,
-                  versions={"company": company["version"]}, analysis=dict(method=method, claims=claims))
+                  versions={"company": company["version"]}, analysis=dict(method=method, claims=claims, health=checks))
+    if req.get("discover") is True:
+        candidates = disclosed_companies(company) + related_companies(req,root)
+        report["analysis"].update(candidates=candidates,followUp=investigation(checks,candidates,method))
     if "reviewOf" in req:
         try:
             report["analysis"]["review"] = compare_revision(root, report, req["reviewOf"])
@@ -165,6 +187,12 @@ def company_report(req,root):
     current = company["reports"][-1]
     shares = current["values"].get("shares")
     assumptions = dict(req["valuation"])
+    if "referencePrice" in assumptions:
+        raise ValueError("完整报告的基准价由行情快照提供")
+    if not technical["missing"] and quote["adjustment"] == "close":
+        last = technical["observations"][-1]
+        assumptions.update(cutoff=cutoff,referencePrice=dict(value=last["close"],currency="USD",
+                           asOf=last["closedAt"],source=quote["source"]))
     if not shares or assumptions["currency"]!="USD":
         raise ValueError("缺少股本或估值币种不匹配")
     assumptions["shares"] = shares["value"]
@@ -184,6 +212,7 @@ def company_report(req,root):
                   technical=technical,filings=evidence,quoteSource=quote["source"],gaps=gaps,
                   current=current,previous=metrics["previous"],announcements=company["announcements"],
                   versions={"market":quote["version"],"company":company["version"]})
+    result["health"] = health(company["reports"],metrics)
     if "method" in req:
         method = req["method"]
         sources = {f["source"] for f in company["reports"]+company["announcements"]}
@@ -254,10 +283,10 @@ def compare(req,root):
                 later=later,companyVersion=company["version"],gaps=[])
 
 
-def run(request,root=ROOT):
+def run(request,root=ROOT,*,sec_context=None):
     kind = request.get("kind","company")
     if kind == "operating":
-        report = operating_report(request, root)
+        report = operating_report(request, root, sec_context)
         if request.get("save") is True and not report["gaps"]:
             report["path"] = publish(root, request["instrument"], kind, operating_archive(request, report))
         return {**report, "phase": "partial" if report["gaps"] else "complete"}
@@ -297,4 +326,13 @@ def run(request,root=ROOT):
 
 
 if __name__ == "__main__":
-    cli(run)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--allow-public-sec",action="store_true")
+    args = parser.parse_args()
+    context = None
+    if args.allow_public_sec:
+        from research_collect import Context
+        from research_collect.contact import contact
+        context = Context(ROOT,agent=contact())
+    cli(lambda request,root: run(request,root,sec_context=context))

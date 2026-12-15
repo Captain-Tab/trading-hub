@@ -26,13 +26,38 @@ def valid_duration(form, start, end):
     if not start:
         return False
     days = (date.fromisoformat(end)-date.fromisoformat(start)).days+1
-    return 80 <= days <= 100 if form.startswith("10-Q") else 350 <= days <= 380
+    quarterly = form.startswith("10-Q") or form == "424B4"
+    return 80 <= days <= 100 if quarterly else 350 <= days <= 380
 
 
 def valid_metric_period(name, form, start, end):
+    if name in ("cashFlowYtd", "capexYtd", "netIncomeYtd"):
+        if not start:
+            return False
+        days = (date.fromisoformat(end)-date.fromisoformat(start)).days+1
+        if form.startswith("10-K"):
+            return 350 <= days <= 380
+        if form == "424B4" and name == "cashFlowYtd" and 350 <= days <= 380:
+            return True
+        return any(low <= days <= high for low,high in ((80,100),(170,195),(260,290)))
     if name not in ("revenue", "grossProfit", "netIncome", "operatingIncome"):
         return True
     return valid_duration(form, start, end)
+
+
+def comparison_rows(reports):
+    """招股书季度只在同一张实绩表内比较，多个同比候选留空。"""
+    current = reports[-1]
+    if current["form"] == "424B4":
+        rows = sorted([{**current, "expenses":{}, **q}
+                       for q in current.get("comparatives", [])]+[current],
+                      key=lambda row: row["period"])
+    else:
+        rows = [row for row in reports if row["form"] != "424B4"]
+    end = date.fromisoformat(current["period"])
+    prior = [r for r in rows if 350 <= (end-date.fromisoformat(r["period"])).days <= 380
+             and r["form"].split("/")[0] == current["form"].split("/")[0]]
+    return rows, prior[0] if len(prior) == 1 else None
 
 
 def instant(value):

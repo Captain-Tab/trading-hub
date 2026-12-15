@@ -47,6 +47,9 @@ class Integration(fixtures.unittest.TestCase):
         self.assertFalse((self.root/"data/social.sqlite").exists())
         self.assertFalse((self.root/"data/research.sqlite").exists())
         self.assertEqual(preview["metrics"],result["metrics"])
+        self.assertIn("implied",result["valuation"]["results"]["base"])
+        self.assertEqual(result["valuation"]["assumptions"]["referencePrice"]["value"],
+                         result["technical"]["observations"][-1]["close"])
         self.assertEqual(result["metrics"]["metrics"]["revenueGrowth"]["value"],"0.2")
         self.assertTrue((self.root/result["path"]).exists())
         req.pop("inputs")

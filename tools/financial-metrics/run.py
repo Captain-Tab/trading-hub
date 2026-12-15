@@ -1,10 +1,9 @@
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from research_core import cli, instant, valid_metric_period
+from research_core import cli, comparison_rows, instant, valid_metric_period
 
 
 def run(request,root):
@@ -12,11 +11,8 @@ def run(request,root):
     reports = [r for r in company["reports"] if instant(r["knownAt"]) < instant(request["cutoff"])]
     if not reports:
         raise ValueError("缺少截止前财报")
-    current = max(reports,key=lambda r:r["period"])
-    def comparable(r):
-        days = (date.fromisoformat(current["period"])-date.fromisoformat(r["period"])).days
-        return 350 <= days <= 380 and r["form"].split("/")[0] == current["form"].split("/")[0]
-    previous = next((r for r in reversed(reports) if comparable(r)),None)
+    rows,previous = comparison_rows(sorted(reports,key=lambda row:row["period"]))
+    current = rows[-1]
     gaps,metrics = {},{}
     def value(name,report=current):
         item = report["values"].get(name) if report else None
@@ -53,6 +49,7 @@ def run(request,root):
             metrics[name]=dict(value=str(value(a)-value(b)),formula=a+"-"+b,unit="USD",
                                inputs=[str(value(a)),str(value(b))])
     return dict(version=company["version"],current=current["accession"],
+                previousPeriod=previous["period"] if previous else None,
                 previous=previous["accession"] if previous else None,metrics=metrics,gaps=gaps)
 
 

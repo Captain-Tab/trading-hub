@@ -46,6 +46,44 @@ JSON
 4. 公开时间须早于 cutoff。asOf 另限取得时间且排除临时资料。使用现行方法回看生效前资料时 retrospective 为真。要求当时已生效的方法可传 historicalMethod=true，不可用时会列缺口。
 5. save=true 只发布完整结果。未同步的外部输入仅留摘要和引用。复查用 operating- 文件名中的 64 位摘要作为 reviewOf，沿用原问题、稳定主张编号和更晚的 cutoff。analysis.review 列出新增披露和判断变化。系统回放同时限制旧报告的依据，旧版快照尚未取得或只有未同步摘要时返回 partial，不展示旧结论。见[可执行请求示例](../skills/research-company/tests/test_operating.py)。
 
+<a id="discovery"></a>
+
+### 补缺、异常与候选
+
+`kind=operating` 在有可见财报时自动输出 `analysis.health`。完整估值报告在顶层返回 `health`。单项主张、补缺、指标覆盖各有自己的状态。用 `requiredMetrics` 指定本题必需的 metrics 或 health.values 名称。缺少任一项时经营报告为 partial 且不能归档。默认不强迫每个问题都有全套指标。
+
+下面的示例需要替换成已核实的目标财季和窗口。只有本次已授权免费外取才由宿主传入 `--allow-public-sec`，使用已有的 research_collect 环境。无此参数只查本地。
+
+```sh
+python3 -B skills/research-company/scripts/research.py --allow-public-sec <<'JSON'
+{"kind":"operating","instrument":"NASDAQ:NVDA:STOCK:USD","cutoff":"2026-12-15T09:00:00Z",
+ "question":"经营利润有多少转成现金？","business":"fabless_designer","discover":true,
+ "requiredMetrics":["cashConversion"],
+ "supplement":{"period":"FY2027-Q3","documentType":"10-Q","since":"2025-09-01T00:00:00Z",
+               "fields":["revenue","netIncomeTtm","cashConversion","receivablesGapPp"]}}
+JSON
+```
+
+- 需已登记公司实体的精确代码别名，以及唯一匹配的已启用、核验通过、公开且有 published 的 SEC 入口。也可用 endpointId 替换 period 和 documentType。仅支持 10-Q、10-K 及其修订。缺少联系配置、入口或授权时报告限制。fields 与 requiredMetrics 合并检查，两者均省略时默认 revenue、netIncome。自动选择最多检查 500 个匹配入口，超出时指定入口。显式 local_only、asOf、已固定版本、外部输入、核验、复查、保存与同步均不触发外取。
+- 本地满足时不联网。补缺先预览再按清单提交，临时读取同一 CIK 的 Submissions 和 Company Facts，最多两个请求。仅投影授权窗口内的财务快照，不保存原件。仅在目标申报匹配且所需字段增加时使用新快照，不跨版本拼表。复用时移除 supplement，将 supplement.sourceData 与 versions.company 放入 inputs 下对应证券的 company.sourceData 和 company.version，再带 claims 核验。
+- 424B4 支持人工核对后的单季实绩，要求 basis 为 actual、location 指定表名。可在同一申报中附 comparatives 数组，各项包含 period、values 与可选 expenses。备考列分开分析，不进入实绩序列。比较期事实用 `comparatives/日期/科目` 定位。参见[真实摘录和隔离测试](../skills/research-company/tests/test_discovery.py)。
+- 滚动金额按最近全年，或全年加本年累计减上年同期累计，核对财年起点与连续性。招股书净利润只累加连续四季。招股书 cashFlowYtd 可在年末比较列提供完整年度数，按同申报内全年与前后两期累计桥接，收入四季连续且同窗时另给 cashFlowMarginTtm。现金转换为滚动经营现金流除以正净利。应收、存货同比增速减收入同比增速以百分点表示，其他比率为小数。缺失值不补零，alerts 仅提示核查。当前通用筛查采用增速差至少 20 个百分点、负债占资产至少 85%、现金转换低于 0.7，不能作为行业安全线或买卖条件。
+- leads 按收入与利润率、盈亏转折提示研究方向。discover=true 另查本地最多 20 条资料的明确实体标注，返回最多 5 家共同提及公司、资料版本与获取 ID。仅用于候选，不读取其他公司财报。历史 asOf 不使用当前实体映射。空结果不能证明不存在其他机会。
+
+### 本次披露摘录与反推
+
+Agent 从通过预检且已读的原表摘录，纳入 company.sourceData 同一申报再固定版本。工具校验结构、时间和计算，语义、同名实体及是否实际下单需要回到原文核实。以下为结构示例，金额按美元原值。
+
+```json
+{"expenses":{"Infrastructure":{"kind":"operating","value":4100000,"unit":"USD","start":"2026-07-01","location":"Quarterly expenses, actual"}},
+ "relationships":[{"name":"Example","role":"technology","location":"Infrastructure, paragraph 2"}]}
+```
+
+- expenses 在申报主列及招股书比较列填写，用同一原科目和性质对齐相邻两季或连续两年。operating 为经营费用，noncash 与 oneOff 分别为非现金与一次性项。重叠的调整项目不能直接加总。health.expenseChanges 返回差额、费用率和原表定位。仅经营项且收入增量为正时计算 shareOfIncrement。分项缺失不补零。该比率不代表单个客户毛利或特定供应商收入。
+- relationships 在申报层按 supplier、customer、competitor、technology、alternative、investor、partner 标注原文关系。discover 合并截止前可见申报中的摘录候选与独立的本地共同提及，披露候选按名称和 ref（申报、时间、位置、版本）复核，不能依赖本地实体 ID。analysis.followUp 引用已有方法卡。无自动全文抽取、跨公司外取或自动投资评级。
+- 补缺阻断原因区分 host_authorization_required、local_only、unsupported_document_type、issuer_unresolved 与 no_matching_sec_endpoint。缺少原始申报时不得用角色推断补财务指标。复查返回 newAlerts 和 noLongerFlagged，后者只说明未触发。
+- valuation 可另传 cutoff 和 referencePrice，字段为 value、currency、asOf、source。使用同币种、截止前正价。返回各情景 returnRatio 和 implied，收入 revenue 固定倍数、股本及适用利润率，净利率 netMargin 仅对有收入的 PE 反推。正股权价值下 dilutionLimit 为相对原股本的总变动率，负值说明原股本已无法覆盖价格。EV/Sales 用基准股权价值加净债务反推。完整报告从完整窗口的 close 行情取得基准价，不接受外部覆盖。缺价或复权行情只给正向估值。反推均为条件假设。
+
 <a id="claims"></a>
 
 ### 跨来源主张验证

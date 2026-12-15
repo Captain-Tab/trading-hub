@@ -15,6 +15,7 @@ class Context(AccessContext):
     agent: str = ""
     step: str = ""
     refresh: bool = False
+    sec_projection: object = None
 
     def allows(self, request, permission):
         return permission in self.permissions and self.binding == digest(request)

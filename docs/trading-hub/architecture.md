@@ -2,7 +2,7 @@
 
 > **阅读入口**　2026-12-15。本文说明研究任务与合约服务各自怎样工作、数据由谁维护，以及后续在哪一层增加能力。实现状态按本地仓库核对，未核实线上部署。
 >
-> **当前进度**　第四期 B3 已支持按主张核对原帖、事件与非 X 材料，并用公司披露复算单指标条件。第五期已提供[综合研究入口](../../skills/research-agent/SKILL.md)，覆盖投资决策支持、授权补查与报告复查。行业、币种、宏观与事件研究仍为预留目录。合约服务尚未接入研究流程。
+> **当前进度**　第五期[综合研究入口](../../skills/research-agent/SKILL.md)已通过[离线最终验收](2026-12-15-trading-hub-research-agent-final.md)，正式环境 SEC 自动补取尚未验证。第六期 A 已进入[预期差需求分析](2026-12-15-trading-hub-research-expectations.md)。行业、币种、宏观与事件研究仍为预留目录。合约服务尚未接入研究流程。
 
 [全景](#overview) · [目录与职责](#modules) · [研究入口](#entry) · [数据流](#data-flow) · [判断与决策](#judgment) · [合约服务](#services) · [案例](#case) · [路线与文档](#roadmap)
 
@@ -261,6 +261,7 @@ research-agent 选择需要回答的问题和可用 Skill
 | 四期 B1 → B2 | [分析判断](2026-12-15-trading-hub-research-analysis.md) | 先统一公共规则，再对公司独立形成带出处、时点和反证的判断 |
 | 四期 B3 | [跨来源主张验证](2026-12-15-trading-hub-research-analysis.md#claims) | 独立研究后核对原始观点。未来预测只接受发言后完整观察期的实际值 |
 | 五期 · 离线验证 | [通用研究 Agent](#research-agent) · [研究取舍与复查](2026-12-15-trading-hub-research-decision.md) · [验收记录](2026-12-15-trading-hub-research-agent-validation.md) | 能按目标整合证据、解释投资逻辑与风险，说明研究倾向或暂缓理由及改判条件 |
+| 六期 A · 需求分析 | [预期差与定价分析](2026-12-15-trading-hub-research-expectations.md) | 研究如何绑定事前共识版本、首次披露和实际财季，已完成两组公开样本试算，尚未实施 |
 | 专业扩展 · 预留 | 行业、加密货币、宏观、事件 | 根据独立研究需求逐项启用，事件研究按需扩展 |
 | 后续 | 持续跟踪与反馈 | 新披露触发复查，旧结论和当时依据仍可回看 |
 

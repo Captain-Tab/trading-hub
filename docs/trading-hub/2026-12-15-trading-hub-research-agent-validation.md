@@ -1,5 +1,7 @@
 # 第五期研究 Agent 离线验收
 
+最新一轮见 [0f2e6de 最终验收](2026-12-15-trading-hub-research-agent-final.md)。下文保留各基线当时的输入、判断与复验步骤。
+
 [总体架构](architecture.md) · [使用入口](../../skills/research-agent/SKILL.md) · [决策与复查](2026-12-15-trading-hub-research-decision.md)
 
 2026-12-15，基线 fa8ee4e。本轮在当前会话按入口逐题组织研究，记录实际答复摘录和工具证据。语义判断由研究者核对，下面的命令仅复现数据与确定性检查。三月、八月和十月案例用 v2 事后重评，时间均为 UTC，截止不含端点。本次没有另启独立模型或线上服务。真实库只读，隔离分支用临时根与受控响应。所有数值示例仅用于研究流程验证。
@@ -316,6 +318,8 @@ python3 -B -m unittest research_collect.tests.test_planning.Planning.test_s07_lo
 - 构造部分使用临时库、模拟 SEC 响应和人为变更的财务数据。唯一获准入口发起两次读取，本地满足、无授权、回放、禁用入口、非目标证券均零次。局部补齐列缺项，无增量时保留旧值。共同标注的公司生成候选，仅正文出现简称不生成。缺季度、基数为零、截止等号均不制造信号。没有从这组测试推断真实收益或线上可达性。
 
 在已有 research_collect 环境中从根目录运行 `python3 -B -m unittest discover -s skills/research-company/tests -p test_discovery.py`。仅使用标准库的环境会跳过依赖采集模块的那一项。
+
+<a id="follow-up-validation"></a>
 
 ### P0–P1 复验记录
 

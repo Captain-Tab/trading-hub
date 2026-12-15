@@ -147,3 +147,58 @@ class Operating(fixtures.unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
         with self.assertRaises(ValueError):
             run(dict(req, reviewOf="../company"), self.root)
+
+    def test_explicit_condition_beats_input_label(self):
+        req = self.request()
+        claim = self.claim(run(req, self.root))
+        test = dict(metric="revenue", operator="<", threshold=0)
+        claim.update(condition=test, text="收入为负", status="support")
+        result = run(dict(req, claims=[claim]), self.root)["analysis"]["claims"][0]
+        self.assertEqual((result["status"], result["refs"][0]["value"]), ("oppose", 120))
+        for op, expected in (("==", "support"), (">", "oppose"), ("<=", "support"),
+                             (">=", "support"), ("!=", "oppose")):
+            other = dict(claim, condition=dict(test, operator=op, threshold=120))
+            self.assertEqual(run(dict(req, claims=[other]), self.root)["analysis"]["claims"][0]["status"], expected)
+        for bad in (True, "10", float("nan")):
+            other = dict(claim, condition=dict(test, threshold=bad))
+            with self.assertRaises(ValueError):
+                run(dict(req, claims=[other]), self.root)
+
+    def test_verify_forecast_and_recheck(self):
+        from research_data.tests.support import Library
+        library = Library()
+        library.root, library.clock, library.count = self.root, "2025-09-10T00:00:00Z", 0
+        library.transport = library.directory = None
+        library.source()
+        library.call("content", "create", "x:1", data=dict(text="Future sales over 100", sourceId="123",
+                     platform="x", published=library.clock))
+        library.call("event", "append", data=dict(id="e", version=1, subject="MU", claim="营收高于100",
+                     type="news", knownAt="2026-01-02T00:00:00Z", occurredAt=library.clock, evidenceIds=["x:1"]))
+        req = self.request()
+        preview = run(req, self.root)
+        claim = self.claim(preview)
+        claim.update(kind="prediction", origin=dict(resource="event", id="e", version=1),
+                     condition=dict(metric="revenue", operator=">", threshold=100))
+        # 披露在发言之后，但报告期已结束。
+        result = run(dict(req, save=True, claims=[claim]), self.root)
+        self.assertEqual(result["phase"], "partial")
+        self.assertNotIn("path", result)
+        self.assertIn("观察期", result["gaps"][0])
+        library.call("event", "append", data=dict(id="before", version=1, subject="MU", claim="营收高于100",
+                     type="news", knownAt=library.clock, occurredAt=library.clock, evidenceIds=["x:1"]))
+        claim.update(origin=dict(resource="event", id="before", version=1))
+        req.update(save=True, claims=[claim])
+        first = run(req, self.root)
+        path = self.root / first["path"]
+        stored = json.loads(path.read_text())
+        self.assertEqual(stored["analysis"]["claims"][0]["origin"]["id"], "before")
+        self.assertNotIn("Future sales", path.read_text())
+        later = dict(req, reviewOf=path.stem.split("-")[1], cutoff="2026-04-01T00:00:00Z")
+        self.assertEqual(run(later, self.root)["analysis"]["review"]["changes"], [])
+        edited = dict(claim, condition=dict(claim["condition"], threshold=150))
+        self.assertNotIn("path", run(dict(later, claims=[edited]), self.root))
+        library.call("content", "remove", "x:1", expectedRevision=library.call("content", key="x:1")["revision"])
+        withdrawn = run(later, self.root)
+        self.assertNotIn("path", withdrawn)
+        self.assertNotIn("review", withdrawn["analysis"])
+        self.assertEqual(withdrawn["analysis"]["claims"][0]["status"], "unknown")

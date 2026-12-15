@@ -154,6 +154,12 @@ X 长文（示意）                     SQLite 中可追溯的关系
 
 [二期 MU 复查](2026-12-14-company-validation.md)使用公开截止点 2026-03-20 00:00 UTC。证据当时已经公开，系统在之后才取得。选择公开回看 `cutoff` 可以引用，若再设置同一时刻的系统回放上界 `asOf` 则必须排除。两个上界都不包含该时刻本身。日期精度不足以判断时，列出缺口。
 
+### 将资料交给分析模块
+
+[主张验证](2026-12-15-trading-hub-research-analysis.md#claims)通过只读 get 取得 brief。content 固定 id、正整数 version 和 acquisitionId，event 固定 id 与 version 并复查绑定原件。修订内容返回 publishedRevision，缺修订公开时间时使用版本生效时间，防止新版本提前可见。当前撤销限制优先于历史回放。
+
+公司事实另用 accession、快照版本摘要和 location 定位。两种版本号不能互换。事件能证明观点的出处，实际结果仍由独立披露提供。资料库不存新的判断表。
+
 ## 6. 修改、删除和恢复
 
 | 操作 | 对后续读取的影响 | 对旧报告的影响 |

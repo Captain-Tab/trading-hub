@@ -101,3 +101,47 @@ class Adapters(Fixtures):
             r=submit(dict(cmd,action="commit",operationId="x"+str(size),manifest=manifest),ctx)
             self.assertEqual(r["requests"],1)
             self.assertEqual(len(self.call("content","query")["items"]),size)
+
+    def test_reuse_sec_attachments(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+        from pathlib import Path
+        from types import SimpleNamespace
+        import sys
+        from research_data import AccessContext
+        from research_data.contracts import digest
+
+        self.sec(False)
+        self.access = {"save"}
+        get = self.transport
+        def response(url):
+            if "companyfacts" in url:
+                return json.dumps({"cik": 123, "facts": {"us-gaap": {}}}).encode()
+            if "submissions" not in url:
+                return get(url)
+            item = json.loads(get(url))
+            item.update(tickers=["MU"], exchanges=["Nasdaq"], name="Test")
+            item["filings"]["recent"]["items"] = [""]
+            return json.dumps(item).encode()
+        self.transport = response
+        item = self.run_query(storagePolicy="archive")["result"]["items"][0]
+        q = dict(resource="content", action="get", id=item["contentId"], version=item["version"],
+                 acquisitionId=item["acquisitionId"], mode="original")
+        ctx = AccessContext(self.root, "original", digest(q))
+        path = Path(__file__).resolve().parents[2] / "tools/company-data/collect.py"
+        spec = spec_from_file_location("sec_collect", path)
+        module = module_from_spec(spec)
+        with patch.object(sys, "path", [str(path.parent), *sys.path]):
+            spec.loader.exec_module(module)
+        args = SimpleNamespace(archive=[q["id"], str(q["version"]), q["acquisitionId"]], cik=123,
+                               files=None, instrument="NASDAQ:MU:STOCK:USD", since="2025-01-01T00:00:00Z",
+                               until="2027-01-01T00:00:00Z")
+        with patch.object(module, "urlopen", side_effect=AssertionError("不应联网")):
+            with self.assertRaises(ValueError):
+                module.collect(args, AccessContext(self.root))
+            result = module.collect(args, ctx)
+            self.assertEqual(result["filings"][0]["accession"], "0000000123-25-000001")
+            files = [self.root / "archive" / digest(response(route)) for route in ("companyfacts", "submissions")]
+            self.assertEqual(module.collect(SimpleNamespace(**{**vars(args), "archive": None, "files": files}), ctx), result)
+            files[0].write_bytes(b"{}")
+            with self.assertRaises(ValueError):
+                module.collect(args, ctx)

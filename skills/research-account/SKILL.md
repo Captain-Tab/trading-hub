@@ -35,3 +35,7 @@ python3 "$timer" sources >> "$log"
 ## 按需补缺
 
 明确提出采集任务时，按 [research-collect](../research-collect/SKILL.md) 先预览覆盖。对指定账号补缺前核对稳定作者 ID 与目录绑定。发布前再次核验目标账号。旧链接仅证明当前可定位，历史复查必须锁定版本和获取 ID。
+
+## 验证观点
+
+按[主张验证](../../tools/research.md#claims)固定原帖与获取记录，先核实发言，再用独立材料验证内容。可量化的公司预测交给 research-company 核对原值和观察期。原文自述不能证明真实持仓。

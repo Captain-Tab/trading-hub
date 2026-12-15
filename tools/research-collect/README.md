@@ -44,3 +44,5 @@ JSON
 - checks 默认列出异常及原件 REVIEW。传 checkDetails=true 可查看网页、文档等通用适配器的成功明细。原生 X 和账号包按异常记录提供定位与原因。
 - Trader-Archives 默认仅检查图片路径，deferredImages 表示未读。需要附件时在 preview、commit 同时指定 includeImages=true、明确账号包入口并提供本地及保存授权。补取后使用新的 acquisitionId 回查。禁止跨出授权根。
 - 父回执中断后先用原 operationId 查账，出现 parent_pending 时用同一 runId 和新键续办未完成范围。没有下一页仍受限时不得重新购买。
+
+已授权读取的 SEC 双附件可供 [company-data 离线转换](../research.md#sec-archive)。缺件或无权时不重新发起采集。

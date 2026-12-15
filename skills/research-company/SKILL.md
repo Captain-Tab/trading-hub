@@ -32,3 +32,7 @@ description: 独立分析美股公司、披露、行情与三情景估值，或�
 明确提出采集任务时，按 [research-collect](../research-collect/SKILL.md) 先预览覆盖。独立公司研究无需 X。按需选读 IR 与 SEC 原文，分别列出处、版本、获取 ID 与缺口。财务和行情继续使用各自独立快照版本，禁止把资料版本传作快照。asOf 不注入后来取得的 sourceData。比较历史事件必须锁定事件 ID、版本和 asOf，证据撤销即报缺口。
 
 最近 N 季研究先核对披露日历和公司财年，确认期间与文种后向采集工具传入 periods 和 documentType。缺少清单时列出待核期间，不按链接数量推断。估值与事件比较在公司研究端完成。
+
+### 单指标复核
+
+核对数值主张按[跨来源验证](../../tools/research.md#claims)填写 condition，预测另固定 origin。先核对原话和完整目标期间，再由程序用 facts 复算。原文仅为出处。若已有完整 SEC 附件且获得原件授权，可[离线转换](../../tools/research.md#sec-archive)。

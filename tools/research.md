@@ -41,7 +41,47 @@ JSON
 ```
 
 1. 从 facts 取同季 grossProfit 和 revenue，核对 metrics 中的公式、原值和单位。将 versions.company 固定为 inputs 下对应证券的 company.version。首次没有 claims 时为 partial，analysis.method.questions 给出待核问题，不发布档案。
-2. 将核对结果随原请求提交。每个 claims 元素含唯一 id、kind（fact 或 hypothesis）、text、instrument、period、所引原值的 unit 和 refs。每条引用从 facts 复制 accession、version、location 和可选 value，补上 direction（support、oppose、unknown）及 reason。支持与反对并存时程序可输出 conflict。方向来自原文核对，不能直接指定最终 status。
+2. 将核对结果随原请求提交。语义核对时，每个 claims 元素含唯一 id、kind（fact 或 hypothesis）、text、instrument、period、所引原值的 unit 和 refs。每条引用从 facts 复制 accession、version、location 和可选 value，补上 direction（support、oppose、unknown）及 reason。数值主张及 prediction 见[跨来源验证](#claims)。支持与反对并存时程序可输出 conflict。方向来自原文核对，不能直接指定最终 status。
 3. 用 alternative 写最有力的替代解释，用 gaps 列关键缺口。缺口使该项变为 unknown，报告保留其余判断。资料齐全但无法区分解释时允许 complete 且结论为 unknown。tests 列出 metric、date、action 及适用的 operator、threshold。到期后在原条件的 review 中填写该项已核实的引用、方向和 checkedAt，时间必须落在检查日开始至截止前。核实反证也能完成复查。若 review 提供 metric，必须与原条件一致。旧 method 的 tests 及各关 gates 也支持 review，关键核对未获支持时不能为绿。
 4. 公开时间须早于 cutoff。asOf 另限取得时间且排除临时资料。使用现行方法回看生效前资料时 retrospective 为真。要求当时已生效的方法可传 historicalMethod=true，不可用时会列缺口。
 5. save=true 只发布完整结果。未同步的外部输入仅留摘要和引用。复查用 operating- 文件名中的 64 位摘要作为 reviewOf，沿用原问题、稳定主张编号和更晚的 cutoff。analysis.review 列出新增披露和判断变化。系统回放同时限制旧报告的依据，旧版快照尚未取得或只有未同步摘要时返回 partial，不展示旧结论。见[可执行请求示例](../skills/research-company/tests/test_operating.py)。
+
+<a id="claims"></a>
+
+### 跨来源主张验证
+
+以下为示例字段，按库中真实版本、获取记录和核对结果替换。项目根运行 `python3 -B -m research_analysis`，从标准输入传一份 JSON。只读核验，不补抓、不保存。subject 使用资料的 sourceId 或登记的 entityId。事件用其 subject。公开范围由 cutoff 限定，按系统取得时间回放须加 asOf，两个上界均不含等号。
+
+```json
+{"cutoff":"2026-04-01T00:00:00Z","claims":[
+  {"id":"statement","kind":"fact","subject":"123","text":"作者曾提及销量",
+   "refs":[{"resource":"content","id":"x:1","version":1,"acquisitionId":"a1",
+            "direction":"support","reason":"已核实作者及原句"}]}
+]}
+```
+
+核对“说过”可直接引用原文。核对“说得对”需另加 origin，填 content 的 resource、id、version、acquisitionId 或 event 的 resource、id、version，refs 换成独立资料。语义核对只检查可见性、归属与引用一致性，方向和理由来自原文阅读。重复编号、相同原件摘要不能独立验证出处。不同文字的转载需要人工核对。
+
+核对财务指标时，将以下单项放入上文 [operating](#operating) 的 claims。用预览 facts 的 accession、version、location、period 和 unit 替换示例值。origin 绑定公司代码 MU 的事件或资料。公司证券标识仍使用全名。
+
+```json
+{"id":"sales","text":"当季收入超过100美元","kind":"prediction",
+ "instrument":"NASDAQ:MU:STOCK:USD","period":"2026-03-30","unit":"USD",
+ "origin":{"resource":"event","id":"statement","version":1},
+ "condition":{"metric":"revenue","operator":">","threshold":100},
+ "refs":[{"accession":"q","version":"公司快照摘要","location":"revenue"}]}
+```
+
+fact 也能使用 condition。比较符允许 >、>=、<、<=、==、!=，阈值为有限数字。程序直接读取快照原值，忽略传入的方向与状态。预测必须有 condition 和可核实的 origin。期间指标要求起止日期完整且整个期间晚于发言日，时点指标取观测日，UTC 同日无法区分先后时保留 unknown。保存和 reviewOf 沿用原流程，原件撤销会阻止复查。换条件、来源、类型、单位或期间时使用新主张编号。程序不从原文自动提取阈值。
+
+<a id="sec-archive"></a>
+
+### 复用已归档 SEC 原件
+
+有完整原件读取授权时，把上文 company-data/collect.py 的 --files 参数替换为 `--archive CONTENT_ID VERSION ACQUISITION_ID --cik 723125 --grant original --binding REQUEST_DIGEST`。授权应对应下方请求，将占位符换成实际值，用 research_data.contracts.digest 计算请求摘要。摘要仅绑定授权范围。版本为整数。
+
+```json
+{"resource":"content","action":"get","mode":"original","id":"CONTENT_ID","version":1,"acquisitionId":"ACQUISITION_ID"}
+```
+
+同一获取记录须包含与 CIK 对应的 Company Facts 和 Submissions 两份完整 JSON。地址、摘要或身份不符直接失败，不联网重试。输出继续交给原有公司工具，另行授权同步。

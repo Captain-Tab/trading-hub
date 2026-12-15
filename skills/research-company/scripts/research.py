@@ -11,11 +11,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"tools"))
-from research_core import ROOT, MissingSnapshot, call, cli, digest, encode, instant, snapshots, symbol, valid_duration
+from research_core import ROOT, MissingSnapshot, call, cli, digest, encode, instant, snapshots, symbol
 sys.path.insert(0, str(ROOT))
 from judgment import assess, consensus_record
-from research_analysis import company_method
-from research_analysis.evidence import evaluate_claims, visible_sources
+from research_analysis.company import annual_profit, company_method, filing_sources
+from research_knowledge import MethodUnavailable
+from research_analysis.evidence import visible_sources
+from research_analysis.library import review, resolve_origin
 
 
 def archive_path(root, key, kind, version, create=False):
@@ -59,29 +61,6 @@ def inputs(req,root,key,store):
     return call(store+"-data",options,root)
 
 
-def filing_sources(company):
-    rows = []
-    for filing in company["reports"] + company["announcements"]:
-        meta = dict(instrument=company["instrument"], version=company["version"],
-                    collectedAt=company["collectedAt"], accession=filing["accession"], form=filing["form"],
-                    knownAt=filing["knownAt"], period=filing["period"], source=filing["source"])
-        for name, item in filing["values"].items():
-            rows.append(dict(meta, location=name, value=item["value"], unit=item["unit"], start=item.get("start")))
-        if filing.get("items"):
-            rows.append(dict(meta, location="items", value=filing["items"]))
-    return rows
-
-
-def annual_profit(report):
-    # 年报覆盖最近完整年度，单季和年初至今数值不能充当滚动净利润。
-    if not report or not report["form"].startswith("10-K"):
-        return None
-    profit = report["values"].get("netIncome")
-    if profit and valid_duration(report["form"], profit.get("start"), report["period"]):
-        return profit["value"]
-    return None
-
-
 def compare_revision(root, report, version):
     if not re.fullmatch("[0-9a-f]{64}", version):
         raise ValueError("原研究版本无效")
@@ -96,8 +75,17 @@ def compare_revision(root, report, version):
             raise MissingSnapshot("临时资料摘要不可用于系统回放")
         snapshots(root, "company", "source", report["instrument"],
                   version=prior["versions"]["company"], as_of=report["asOf"])
+    current = {item["id"]: item for item in report["analysis"]["claims"]}
+    for item in prior["analysis"]["claims"]:
+        origin = item.get("origin")
+        if origin and resolve_origin(origin, symbol(report["instrument"]), prior["cutoff"], report["asOf"], root) != origin:
+            raise MissingSnapshot("原观点依据已不可用")
+        updated = current.get(item["id"])
+        if updated and (item.get("condition") or updated.get("condition")):
+            if any(item.get(k) != updated.get(k) for k in ("condition", "origin", "period", "unit", "kind")):
+                raise MissingSnapshot("原条件或出处已变化，请使用新的主张编号")
     old = {item["id"]: item["status"] for item in prior["analysis"]["claims"]}
-    new = {item["id"]: item["status"] for item in report["analysis"]["claims"]}
+    new = {key: item["status"] for key, item in current.items()}
     changes = [dict(id=key, before=old.get(key), after=new.get(key))
                for key in sorted(old.keys() | new.keys()) if old.get(key) != new.get(key)]
     return dict(previous=version, changes=changes,
@@ -112,8 +100,12 @@ def operating_archive(req, report):
     reference = dict(uris=links, digest=report["versions"]["company"], reusable=False,
                      verifiedAt=datetime.now(timezone.utc).isoformat())
     summary = {k: report[k] for k in ("instrument", "question", "cutoff", "asOf", "versions", "filings", "metrics")}
-    claims = [dict(id=c["id"], status=c["status"], refs=[{k: r[k] for k in ("accession", "version", "location")}
-              for r in c["refs"]]) for c in report["analysis"]["claims"]]
+    claims = []
+    for claim in report["analysis"]["claims"]:
+        keys = ("id", "status", "origin", "condition", "kind", "period", "unit")
+        summary_claim = {k: claim[k] for k in keys if k in claim}
+        summary_claim["refs"] = [{k: ref[k] for k in ("accession", "version", "location")} for ref in claim["refs"]]
+        claims.append(summary_claim)
     return dict(summary, references=[reference], analysis={**report["analysis"], "claims": claims})
 
 
@@ -142,11 +134,13 @@ def operating_report(req, root):
         growth = metrics["metrics"].get("revenueGrowth", {}).get("value")
     else:
         report["gaps"].append("缺少截止前财报")
-    method = company_method(cutoff, growth=growth, unit="ratio", profit_ttm=annual_profit(current))
-    if req.get("historicalMethod") is True and method["retrospective"]:
+    try:
+        method = company_method(cutoff, growth=growth, unit="ratio", profit_ttm=annual_profit(current),
+                                historical=req.get("historicalMethod") is True)
+    except MethodUnavailable:
         method = None
         report["gaps"].append("当时没有可用的方法版本")
-    claims = evaluate_claims(req.get("claims", []), facts, cutoff, as_of)
+    claims = review(req.get("claims", []), facts, cutoff, as_of, root=root, instrument=key)
     if not claims:
         report["gaps"].append("缺少逐项核对，当前仅提供事实与待核问题")
     for claim in claims:

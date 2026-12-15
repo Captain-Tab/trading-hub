@@ -51,3 +51,5 @@ echo "$RESEARCH_BENCH_ROOT/read.json"
 preview 中的 pendingAttempt 表示该任务或页面还有未决请求。resume 使用原参数和原操作键查账，不会发起请求。未知键返回 unknown_attempt，未决返回 commit_unknown。只有确认超时请求已停止且本地未提交时，宿主才可独立授予 sync.reconcile。使用新的 operationId，并在 data 中给出 job、attemptId、outcome（not_committed）和非空核对依据 basis。对账不退还预留，重试前重新预览和授权。在途状态或无法证明结果时停止。
 
 旧 X 命令保留 --write、--job、--usd、--limit。兼容脚本只接受宿主独立绑定的参数，用户资料不提供授权。相同账号的外部 ID 用于 X 请求，sourceId 用于本地查询。使用完整库和 research.active 代次标记，禁止单独移动数据库。三种维护命令均要求 --confirm。
+
+供[主张验证](../research.md#claims)使用时，固定内容 id、version、acquisitionId 或事件 id、version。修订资料的 brief 包含 publishedRevision，原始版本未登记此字段时使用 published。

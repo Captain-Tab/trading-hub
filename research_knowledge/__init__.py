@@ -11,6 +11,10 @@ V1_STAGES = ("unknown", "certification", "ramp", "mature")
 COLUMNS = ("question", "evidence", "counterexample", "missing")
 
 
+class MethodUnavailable(ValueError):
+    """所选日期没有适用的方法版本。"""
+
+
 def _v1_select(subject, business, stage):
     if business not in V1_BUSINESSES or stage not in V1_STAGES:
         raise ValueError("业务类型或阶段不在方法目录中")
@@ -72,7 +76,7 @@ def checklist(subject, *, business="unknown", stage="unknown", as_of=None, versi
               financial="auto", sic=None, indicators=None, bottleneck="unknown", role=None, risk=None):
     """返回问题与选择依据，as_of 仅限制方法日期，不改变证据可见性。"""
     if version not in ("v1", "v2") or (as_of is not None and (type(as_of) is not date or as_of < EFFECTIVE)):
-        raise ValueError("指定日期没有可用的方法版本")
+        raise MethodUnavailable("指定日期没有可用的方法版本")
     if version == "v1":
         if (financial, sic, indicators, bottleneck, role, risk) != ("auto", None, None, "unknown", None, None):
             raise ValueError("v1 不支持附加筛选参数")

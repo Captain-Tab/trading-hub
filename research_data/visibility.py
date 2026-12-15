@@ -33,6 +33,8 @@ def render(row,info,entry,q):
              published=row["published"] or None,acquisitionId=entry["id"],channelId=entry["channel"],
              sha256=entry["digest"],acquired=entry["acquired"],
              entityIds=info.get("entityIds",[]),summary=None)
+    if row["version"] > 1 or info.get("publishedRevision"):
+        out["publishedRevision"]=info.get("publishedRevision") or row["effective"]
     if mode=="stats":
         return {}
     if row["kind"]=="annotation":

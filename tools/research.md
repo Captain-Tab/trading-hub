@@ -84,6 +84,39 @@ Agent 从通过预检且已读的原表摘录，纳入 company.sourceData 同一
 - 补缺阻断原因区分 host_authorization_required、local_only、unsupported_document_type、issuer_unresolved 与 no_matching_sec_endpoint。缺少原始申报时不得用角色推断补财务指标。复查返回 newAlerts 和 noLongerFlagged，后者只说明未触发。
 - valuation 可另传 cutoff 和 referencePrice，字段为 value、currency、asOf、source。使用同币种、截止前正价。返回各情景 returnRatio 和 implied，收入 revenue 固定倍数、股本及适用利润率，净利率 netMargin 仅对有收入的 PE 反推。正股权价值下 dilutionLimit 为相对原股本的总变动率，负值说明原股本已无法覆盖价格。EV/Sales 用基准股权价值加净债务反推。完整报告从完整窗口的 close 行情取得基准价，不接受外部覆盖。缺价或复权行情只给正向估值。反推均为条件假设。
 
+<a id="opportunity"></a>
+
+### 关联线索与优先研究复核
+
+以下均用于 `kind=operating`、`discover=true`。示例为构造材料。
+
+1. 同一申报可附 `"passages":{"Supply note":"We purchase optical modules from Atlas Optics and Northstar Systems."}`，键为实际章节，值为已核原文。保留英文采购、供应商列表、部分设备品牌和中文采购句中的名字，跳过部分否定和假设句。结果是有遗漏和误命中风险的 `textLead`。复查原句、主体与时间后再给关系定性。正文变化需要重新固定版本。临时摘录不传 sync。
+2. 在本次可读范围内，`readLocalText=true` 另查本地资料正文。仅取明确标注目标的截止前资料，锁定 ID、版本、获取 ID 和摘要值。最多查 20 条，每条最多 20000 字符，截断即跳过。正文线索和共同提及合计最多 5 条，asOf 跳过当前映射。未开启时只查共同标注。不会为候选发起外部请求。
+3. 复查申报用 `facts` 的 accession、version、location。正文位置为 `passages/章节/字符偏移`，从零计。已有关系的 `ref.location` 保留原表位置，引用改用 `ref.factLocation` 对应的 `relationships/序号`。对核实后的具体关系给出 direction 和 reason。仅有本地提及或投资关系时，不能用来确认业务联系。
+4. 优先研究关联方时，第二轮带 claims 和以下字段。driver 和 link 分别指向有数值条件及单位的经营主张、候选同名同位置的申报关系主张。两项均须为获支持的 fact。其他字段写清传导、最强替代、定价依据或缺口、反例和改判条件。
+
+```json
+{"opportunityReview":{"candidate":"Atlas Optics","driver":"sales","link":"supply",
+ "transmission":"订单到毛利仍需核对份额和调价条款","alternative":"Northstar Systems",
+ "pricing":"无可比价格，只排核查顺序","counterexample":"单价下调抵消销量增长",
+ "revisit":"下一次分部毛利披露时复查"}}
+```
+
+`analysis.opportunityReview` 返回检查结果。缺项、引用错配或反证会使复核为 partial 并阻止保存。complete 仅表示字段及两项引用通过检查。因果关系、替代方案强弱与估值仍需研究者判断。单项经营查询及零候选预览可省略该字段。
+
+#### 本地正文读取范围
+
+仅开启 `readLocalText` 时返回 `analysis.localText`。先看此处的 phase，再解释本地正文为什么没有产生线索。
+
+| 状态 | 判断依据 | 交付说明 |
+|---|---|---|
+| complete | listed 和 read 均为 0 | 截止前本次查询没有匹配的本地资料 |
+| complete | read 大于 0，未产生本地正文线索 | 已查这些正文，未命中相应名称 |
+| partial | 有跳过项、达到候选上限、有后续页或资料库返回缺口 | 说明已读数量及未查范围，保留已核实的证据 |
+| blocked | reason 为 historical_replay、issuer_unresolved 或 query_unavailable | 历史回放跳过当前映射、未能确定主体或无法查询 |
+
+listed 仅计本页明确标注目标的资料，read 计完整取得并通过绑定核对的正文。skipped 按 id、version、acquisitionId 标明截断（truncated）、不可读（unavailable）或绑定变化（binding_changed）。limitReached 表示达到 5 条候选即停止提取，hasMore 表示仍有后续页，gaps 保留资料库报告的缺口。本页尚未尝试读取的条数为 `listed - read - len(skipped)`。complete 仅限本次本地查询。该状态随经营报告保存，独立于经营主张核验。
+
 <a id="claims"></a>
 
 ### 跨来源主张验证

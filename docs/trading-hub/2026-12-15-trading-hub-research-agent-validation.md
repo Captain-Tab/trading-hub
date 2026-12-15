@@ -333,3 +333,29 @@ python3 -B -m unittest research_collect.tests.test_planning.Planning.test_s07_lo
 - A4–A8、A10　test_follow_up 的去捐赠反例仅调整营业利润，转亏预警消失而费用压力保留。改为收入下降时不算增量占比，费用回落后不沿用原成本信号。构造供应商收入 100 增至 200、营业利润 20 降至 10，撤回受益假设。仅投资关系不能证明采购，删除关系或移动到公开时刻均无披露候选。无自动全文抽取。
 - A9、A11　构造高价样例，最乐观情景仍为负回报，暂缓。删除明细重评时 costPressure 未再触发，证据变少，不能判定风险解除。隔离报告原版字节不变。
 - 复现使用已有 research_collect Python 环境，在项目根执行 `PYTHONPATH=.:tools:skills/research-company/scripts python3 -B -m unittest discover -s skills/research-company/tests`。原 26 个场景保留，本轮只验证追加范围及相关回归。
+
+<a id="opportunity"></a>
+
+## 第五期增量 A13–A15 · 关联机会复核
+
+基线 `7020b26`。按[候选复核协议](../../tools/research.md#opportunity)执行离线预览和锁版核验。仅检查这次新增流程。
+
+**真实披露摘录与快照**
+
+- ANT 删除预填 relationships，单用财务数据得到 0 个候选。加入[招股书](https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm)中 multi-chip compute architecture 所在段落的原句，版本 `2817b8694dec…`，定位 AWS、Google、NVIDIA、AMD。四个名字来自同一处披露，不能当作四条独立证据。
+- 第二轮将 NVIDIA 的技术使用关系与收入增长条件分别核对，机会复核 complete。替代路线包含 Google TPU、AMD GPU 和云厂商自研。若新增算力由其他路线承接，单一厂商增利假设不成立。缺少分平台用量、供应份额、增量毛利与相对定价，只能列待查问题。
+- NVDA 沿用版本 `3e7d63442d2d…`，应收增速差触发账期复查。输入没有具名关系或采购段落，候选为 0。仍需查客户条款和实际回款。
+
+**构造反例与边界**
+
+- 在 ANT 的同一输入上逐项改动。将候选换为 Google 却仍引用 NVIDIA，经营条件改用被反证的营业利润为正，或将截止时间移至公开时刻，三次均为 partial。
+- [隔离测试](../../skills/research-company/tests/test_opportunity.py)另用虚构采购方和设备名，覆盖否定、计划、重复名称、未授权正文、主体标注、截断、历史映射、旧版本、投资关系及保存边界。上述命令加 `-p test_opportunity.py` 可单独运行。
+- 七组回归共 301 项通过，四个正式 SQLite 文件的 SHA-256 均未变化。未验证线上全文获取、任意文体识别或候选投资回报。报告检查仅约束已提交的主张和字段，语义及取舍仍由 Agent 复查。
+
+### A13 复查 · 本地正文读取范围
+
+沿用 NVDA 财务快照，额外的本地正文均为隔离构造。修复前，无资料与唯一一条资料超过 20000 字符时，完整响应相同。修复后，两次经营核验仍为 complete，后者的 `analysis.localText` 为 partial，列出 1 条、完整取得 0 条，跳过原因为 truncated。该条不产生候选，未保存正文。
+
+专项测试另核对恰好 20000 字符且未命中的正文、未启用读取、历史回放、读取失败、绑定变化、候选达到 5 条和超过 20 条的后续页。读取失败时，已核实的经营结论可保存，归档保留局部缺口。见[读取范围协议](../../tools/research.md#本地正文读取范围)。
+
+修复后 9 项专项测试及包含这些测试的七组回归共 304 项通过。四个正式 SQLite 文件的 SHA-256 均与修复前一致。

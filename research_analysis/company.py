@@ -2,6 +2,7 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from math import isfinite
+import re
 
 from research_knowledge import checklist
 from tools.research_core import instant, valid_metric_period, symbol
@@ -31,6 +32,44 @@ def company_method(cutoff, *, growth=None, unit=None, profit_ttm=None, stage="un
             "retrospective": day < date.fromisoformat(selected["effective"])}
 
 
+# 仅定位原文中的名称线索，不推断证券代码、订单或供货份额。
+NAME = re.compile(r"[A-Z][A-Za-z0-9&-]{1,50}(?:[ \t]+[A-Z][A-Za-z0-9&-]{1,50}){0,4}\b")
+SEPARATOR = re.compile(r",\s*(?:and\s+|or\s+)?|\s+(?:and|or)\s+")
+PURCHASE = re.compile(r"\b(?:purchas(?:e|ed)|buy|bought|procur(?:e|ed)|sourc(?:e|ed))\b[^.;\n]{0,100}?\bfrom\s+"
+                      r"|\b(?:suppliers|vendors) include\s+", re.I)
+HARDWARE = re.compile(r"\b([A-Z][A-Za-z0-9-]{1,50})\s+(?:GPU|CPU|TPU|ASIC)s?\b")
+BRAND = re.compile(r"\b([A-Z]{2,10})\s+[A-Z][a-z][A-Za-z0-9-]+(?=\s*,)")
+CN_PURCHASE = re.compile(r"[从向]([\u4e00-\u9fffA-Za-z0-9]{2,32}?(?:公司|集团))采购")
+UNCERTAIN = re.compile(r"\b(?:not|never|no|may|might|could|would|if|formerly|ceased|stopped|without)\b"
+                       r"|n['’]t\b|没有|不再|并未|未向|未从|可能|计划|拟向|拟从|停止|假如|如果",re.I)
+
+
+def text_leads(text):
+    seen = set()
+    for sentence in re.finditer(r"[^.!?;\n。！？；]+",text):
+        part = sentence.group()
+        if UNCERTAIN.search(part):
+            continue
+        names = {m.start(1):m.group(1) for pattern in (HARDWARE,CN_PURCHASE) for m in pattern.finditer(part)}
+        # 混合设备清单也可能写成厂商缩写加产品名，只在邻项有明确设备类别时采纳。
+        for brand in BRAND.finditer(part):
+            separator = SEPARATOR.match(part,brand.end())
+            if separator and HARDWARE.match(part,separator.end()):
+                names[brand.start(1)] = brand.group(1)
+        for cue in PURCHASE.finditer(part):
+            pos = cue.end()
+            while match := NAME.match(part,pos):
+                names.setdefault(pos,match.group())
+                separator = SEPARATOR.match(part,match.end())
+                if not separator:
+                    break
+                pos = separator.end()
+        for pos,name in sorted(names.items()):
+            if name.casefold() not in seen:
+                seen.add(name.casefold())
+                yield name, sentence.start()+pos
+
+
 def investigation(checks, candidates, method):
     """只返回本轮需要区分的解释与取证要求，机会方向由研究者核实。"""
     if not method:
@@ -41,10 +80,14 @@ def investigation(checks, candidates, method):
     if candidates or leads:
         cards = checklist("industry",version=method["version"])["cards"]
         result["chain"] = [card for card in cards if card["id"] == "industry"]
+        result["routesToVerify"] = list(dict.fromkeys(
+            c["name"] for c in candidates if c["relation"] in ("technology","alternative","supplier","textLead")))
+        result["alternative"] = "比较另一供应商、内部自研和不追加采购。核对份额、合同调价、交付和增量毛利。"
+        result["counterexample"] = "采购额增长也可能由中间商留利或降价抵消。需求反转时检查替代路线及下游降本。"
     return result
 
 
-def filing_sources(company):
+def filing_sources(company, *, include_links=False):
     rows = []
     for filing in company["reports"] + company["announcements"]:
         meta = dict(instrument=company["instrument"], version=company["version"],
@@ -63,6 +106,16 @@ def filing_sources(company):
             rows.append(row)
         if filing.get("items"):
             rows.append(dict(meta, location="items", value=filing["items"]))
+        if include_links:
+            # 关系来自正文，不能沿用招股书实绩表的表名和列口径。
+            source = {k:v for k,v in meta.items() if k not in ("basis","table")}
+            for index,link in enumerate(filing.get("relationships",[])):
+                rows.append(dict(source,location=f"relationships/{index}",section=link["location"],
+                                 name=link["name"],relation=link["role"]))
+            for section,text in filing.get("passages",{}).items():
+                for name,pos in text_leads(text):
+                    rows.append(dict(source,location=f"passages/{section}/{pos}",section=section,
+                                     name=name,relation="textLead"))
     return rows
 
 
@@ -73,3 +126,31 @@ def compatible_period(source):
 
 def issuer(instrument):
     return symbol(instrument) if ":" in instrument else instrument
+
+
+def check_opportunity(note, analysis):
+    """检查调查优先级的依据和缺项，不评价语义、估值高低或交易方向。"""
+    required = ("candidate","link","driver","transmission","alternative","pricing","counterexample","revisit")
+    if not isinstance(note,dict) or set(note)-set(required):
+        raise ValueError("机会复核字段无效")
+    gaps = ["缺少 "+k for k in required if not isinstance(note.get(k),str) or not note[k].strip()]
+    if gaps:
+        return gaps
+    name = note["candidate"].strip().casefold()
+    if name == note["alternative"].strip().casefold():
+        gaps.append("候选与替代方案相同")
+    claims = {c["id"]:c for c in analysis["claims"] if c["status"]=="support" and c["kind"]=="fact"}
+    link = claims.get(note["link"],{})
+    driver = claims.get(note["driver"],{})
+    matched = any(
+        candidate["name"].strip().casefold()==name and candidate["relation"] not in ("investor","coMention")
+        and ref.get("direction")=="support"
+        and candidate["ref"].get("factLocation",candidate["ref"].get("location"))==ref["location"]
+        and all(candidate["ref"].get(k)==ref[k] for k in ("accession","version"))
+        for candidate in analysis["candidates"] for ref in link.get("refs",[])
+    )
+    if not matched or note["link"] == note["driver"]:
+        gaps.append("需核实该候选的申报关系，投资或共同提及不足以证明业务联系")
+    if not driver.get("condition") or not driver.get("unit"):
+        gaps.append("需有单独核对且获支持的经营数值主张")
+    return gaps

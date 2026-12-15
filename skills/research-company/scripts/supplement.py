@@ -1,4 +1,4 @@
-"""针对已确定的 SEC 入口，补一次只读财务快照。"""
+"""定位可见材料中的候选，并按授权补一次只读 SEC 财务快照。"""
 import json
 from dataclasses import replace
 from importlib import import_module
@@ -7,8 +7,14 @@ from uuid import uuid4
 
 from research_core import call, instant, symbol, verified, valid_metric_period
 from research_analysis.financial import health
+from research_analysis.company import text_leads
 from research_data import AccessContext, execute
 from research_data.contracts import digest, unique
+
+LOCAL_READ_CHARS = 20000
+LOCAL_CANDIDATE_LIMIT = 5
+LOCAL_ITEM_LIMIT = 20
+TEXT_QUESTION = "正文提到该名称，先核对身份、上下文和关系方向，再查采购份额、替代路线及利润归属"
 
 
 def resolve_company(root, instrument):
@@ -18,7 +24,7 @@ def resolve_company(root, instrument):
         return result["items"][0]["id"]
 
 
-def disclosed_companies(company):
+def disclosed_companies(company, facts):
     questions = {
         "supplier":"核实供应份额、订单期限、议价权和增量毛利",
         "customer":"核实预算、回款及自研替代",
@@ -27,34 +33,81 @@ def disclosed_companies(company):
         "competitor":"核实份额迁移、降价和竞争对手毛利",
         "investor":"投资关系不能证明采购，另查合同和收入确认",
         "partner":"核实具体分工、付费方和利润分配",
+        "textLead":TEXT_QUESTION,
     }
     candidates = []
-    for filing in company["reports"] + company["announcements"]:
-        for link in filing.get("relationships",[]):
-            if link["name"].casefold() in (symbol(company["instrument"]).casefold(),company["name"].casefold()):
-                continue
-            ref = {k:filing[k] for k in ("accession","source","knownAt","period")}
-            ref.update(location=link["location"],version=company["version"])
-            candidates.append(dict(name=link["name"],relation=link["role"],ref=ref,
-                                   question=questions[link["role"]]))
+    for row in facts:
+        if "relation" not in row:
+            continue
+        if row["name"].casefold() in (symbol(company["instrument"]).casefold(),company["name"].casefold()):
+            continue
+        ref = {k:row[k] for k in ("accession","source","knownAt","period","version","location","section")}
+        if row["relation"] != "textLead":
+            # 旧版 location 保留原表位置，程序引用使用唯一的事实键。
+            ref.update(factLocation=row["location"],location=row["section"])
+        candidates.append(dict(name=row["name"],relation=row["relation"],ref=ref,
+                               question=questions[row["relation"]]))
     return candidates
 
 
+def local_leads(item, ctx, cutoff, key, self_names):
+    binding = {k:item[k] for k in ("id","version","acquisitionId")}
+    full = execute(dict(resource="content",action="get",mode="full",cutoff=cutoff,
+                        maxChars=LOCAL_READ_CHARS,**binding),context=ctx)
+    if full.get("phase") != "complete":
+        return (), dict(binding,reason="unavailable")
+    if key not in full.get("entityIds",[]) or full.get("sha256") != item["sha256"]:
+        return (), dict(binding,reason="binding_changed")
+    if full.get("truncated"):
+        return (), dict(binding,reason="truncated")
+    ref = dict(binding,resource="content",published=item["published"],digest=item["sha256"])
+    leads = (dict(name=name,relation="textLead",ref=dict(ref,offset=pos),question=TEXT_QUESTION)
+             for name,pos in text_leads(full["text"]) if name.casefold() not in self_names)
+    return leads, None
+
+
 def related_companies(req, root):
-    # 只取有明确双向标注的可见资料，简称子串及单纯同名不产生候选。
+    read_text = req.get("readLocalText") is True
+
+    def blocked(reason):
+        return [], dict(phase="blocked",reason=reason) if read_text else None
+
+    # 旧时点回放不能使用当前实体映射。
     if req.get("asOf"):
-        return []
+        return blocked("historical_replay")
     key = resolve_company(root, req["instrument"])
     if not key:
-        return []
+        return blocked("issuer_unresolved")
     ctx = AccessContext(root=root)
+    if read_text:
+        issuer = execute(dict(resource="entity",action="get",id=key),context=ctx)
+        if issuer.get("type") != "company":
+            return blocked("issuer_unresolved")
+        self_names = {v.casefold() for v in [symbol(req["instrument"]),issuer["name"],*issuer.get("aliases",[])]}
+    cutoff = instant(req["cutoff"]).isoformat().replace("+00:00","Z")
     found = execute(dict(resource="content", action="query", filters=dict(entityId=key),
-                         cutoff=instant(req["cutoff"]).isoformat().replace("+00:00","Z"), mode="brief", limit=20), context=ctx)
-    candidates = {}
-    for item in found.get("items", []):
-        if key not in item["entityIds"]:
-            continue
+                         cutoff=cutoff,mode="brief",limit=LOCAL_ITEM_LIMIT), context=ctx)
+    if found.get("phase") not in ("complete","partial"):
+        return blocked("query_unavailable")
+    items = [item for item in found["items"] if key in item["entityIds"]]
+    candidates, skipped = {}, []
+    read = 0
+    for item in items:
+        if len(candidates) == LOCAL_CANDIDATE_LIMIT:
+            break
+        if read_text:
+            leads, issue = local_leads(item,ctx,cutoff,key,self_names)
+            if issue:
+                skipped.append(issue)
+            else:
+                read += 1
+            for lead in leads:
+                candidates.setdefault(("text",lead["name"].casefold()),lead)
+                if len(candidates) == LOCAL_CANDIDATE_LIMIT:
+                    break
         for other in item["entityIds"]:
+            if len(candidates) == LOCAL_CANDIDATE_LIMIT:
+                break
             if other == key or other in candidates:
                 continue
             entity = execute(dict(resource="entity",action="get",id=other),context=ctx)
@@ -63,9 +116,14 @@ def related_companies(req, root):
             ref = {k:item[k] for k in ("id","version","acquisitionId","published")}
             candidates[other] = dict(id=other,name=entity["name"],ref=ref,relation="coMention",
                                      question="是否竞争同一笔预算？核实份额、利润留存和相对定价")
-            if len(candidates) == 5:
-                return list(candidates.values())
-    return list(candidates.values())
+    coverage = None
+    if read_text:
+        # 局部读取缺口单独交付，避免覆盖已完成的经营主张。
+        limited = len(candidates) == LOCAL_CANDIDATE_LIMIT
+        partial = skipped or limited or found["hasMore"] or found["phase"] == "partial"
+        coverage = dict(phase="partial" if partial else "complete",listed=len(items),read=read,
+                        skipped=skipped,limitReached=limited,hasMore=found["hasMore"],gaps=found["gaps"])
+    return list(candidates.values()), coverage
 
 
 def choose_endpoint(options, entity, ctx):

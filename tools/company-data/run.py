@@ -65,6 +65,10 @@ def label(value):
 
 def validate_details(filing, row):
     # 关系由 Agent 在所读申报中定位，不能将推断的受益程度作为事实传入。
+    passages = row.get("passages", {})
+    if not isinstance(passages,dict) or any(not label(k) or not isinstance(v,str) or not v.strip()
+                                            for k,v in passages.items()):
+        raise ValueError("披露段落需标明原文位置并提供非空文本")
     roles = {"supplier","customer","competitor","technology","alternative","investor","partner"}
     links = row.get("relationships", [])
     if not isinstance(links,list):

@@ -15,7 +15,7 @@ from research_core import ROOT, MissingSnapshot, call, cli, digest, encode, inst
 sys.path.insert(0, str(ROOT))
 from supplement import disclosed_companies, related_companies, supplement
 from judgment import assess, consensus_record
-from research_analysis.company import company_method, filing_sources, investigation
+from research_analysis.company import check_opportunity, company_method, filing_sources, investigation
 from research_analysis.financial import health
 from research_knowledge import MethodUnavailable
 from research_analysis.evidence import visible_sources
@@ -141,7 +141,7 @@ def operating_report(req, root, sec_context=None):
             report["gaps"].clear()
         if progress["phase"] in ("blocked","partial","unknown"):
             report["gaps"].append("补缺未完成：" + (progress.get("reason") or ",".join(progress["missing"])))
-    facts = filing_sources(company)
+    facts = filing_sources(company,include_links=req.get("discover") is True)
     filings = [f["accession"] for f in company["reports"] + company["announcements"]]
     metrics, growth, checks = None, None, None
     if company["reports"]:
@@ -167,8 +167,19 @@ def operating_report(req, root, sec_context=None):
     report.update(name=company["name"], filings=filings, facts=facts, metrics=metrics,
                   versions={"company": company["version"]}, analysis=dict(method=method, claims=claims, health=checks))
     if req.get("discover") is True:
-        candidates = disclosed_companies(company) + related_companies(req,root)
+        local, coverage = related_companies(req,root)
+        candidates = disclosed_companies(company,facts) + local
         report["analysis"].update(candidates=candidates,followUp=investigation(checks,candidates,method))
+        if coverage is not None:
+            report["analysis"]["localText"] = coverage
+        if "opportunityReview" in req:
+            note = req["opportunityReview"]
+            gaps = check_opportunity(note,report["analysis"])
+            checked = dict(gaps=gaps,phase="partial" if gaps else "complete")
+            if not gaps:
+                checked.update({k:note[k] for k in ("candidate","driver","link")})
+            report["analysis"]["opportunityReview"] = checked
+            report["gaps"].extend("机会复核："+gap for gap in gaps)
     if "reviewOf" in req:
         try:
             report["analysis"]["review"] = compare_revision(root, report, req["reviewOf"])
@@ -285,6 +296,9 @@ def compare(req,root):
 
 def run(request,root=ROOT,*,sec_context=None):
     kind = request.get("kind","company")
+    if ("opportunityReview" in request or "readLocalText" in request) and (
+            kind != "operating" or request.get("discover") is not True):
+        raise ValueError("正文查找与机会复核需要经营研究 discover=true")
     if kind == "operating":
         report = operating_report(request, root, sec_context)
         if request.get("save") is True and not report["gaps"]:

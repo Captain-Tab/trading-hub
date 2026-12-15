@@ -62,8 +62,30 @@ def matches_material(scope,item):
     return "periods" not in scope or item.get("period") in scope["periods"]
 
 
+def relevant(s,d):
+    if "entityId" in s and s["entityId"] not in d.get("entityIds",[]):
+        return False
+    if not matches_material(s,d):
+        return False
+    if any(k+"s" in s and d.get(k) not in s[k+"s"] for k in ("sourceId","endpointId")):
+        return False
+    if "cutoff" in s or "start" in s:
+        if not d.get("published"):
+            return False
+        pub=instant(d["published"])
+        if "start" in s and not instant(s["start"])<=pub<instant(s["end"]):
+            return False
+        if "cutoff" in s and max(pub,instant(d.get("publishedRevision") or pub))>=instant(s["cutoff"]):
+            return False
+    return "asOf" not in s or instant(d["acquired"])<instant(s["asOf"])
+
+
 def coverage(db,q,ctx):
     scope=q["scope"]
+    stats=q.get("mode")=="stats"
+    # 统计仍需可见性与范围元数据，跳过摘要和正文。
+    projection_options={"mode":"brief","maxChars":0} if stats else {
+        "mode":q.get("mode","brief"),"maxChars":q.get("maxChars",20000)}
     snap=revision(db)
     where,args=version_clause("content",scope,snap)
     where.append("coalesce(c.category,json_extract(v.payload,'$.category'))=?")
@@ -109,15 +131,17 @@ def coverage(db,q,ctx):
             continue
         if route:
             info.update(entityIds=[e for e in route["entityIds"] if active(db,"entity",e)])
-        projection=render(row,info,entry,{"mode":q.get("mode","brief"),"maxChars":q.get("maxChars",20000)})
+        projection=render(row,info,entry,projection_options)
         key=projection.pop("id")
-        if record["endpoint"]:
-            if "start" in scope and route["method"]=="x":
-                window=(record["endpoint"],record["revision"])
-                if window not in windows:
-                    windows[window]=window_covered(db,scope,route,*window)
-                if not windows[window]:
-                    extra["incomplete"]=True
+        if "start" in scope and route.get("method")=="x":
+            window=(record["endpoint"],record["revision"])
+            if window not in windows:
+                windows[window]=window_covered(db,scope,route,*window)
+            if not windows[window]:
+                extra["incomplete"]=True
+        elif "start" in scope and not record["endpoint"] and data.get("platform")=="x":
+            # 未绑定采集入口的原帖只能证明单条可读，不能证明整段时间已查完。
+            extra["incomplete"]=True
         items.append(dict(projection,**extra,contentId=key,endpointId=record["endpoint"],
                           item=key,entityId=scope.get("entityId"),endpointRevision=record["revision"],
                           storedAs="archive",available=info.get("available","full")))
@@ -137,6 +161,15 @@ def coverage(db,q,ctx):
     for item in items:
         if progress.get(item.get("endpointId"),"complete")!="complete":
             item["incomplete"]=True
+    if stats:
+        # 索引升级为归档后仍可能同时命中两者，沿用采集交付的去重口径。
+        matches={}
+        for item in items:
+            if relevant(scope,item):
+                key=(item.get("endpointId"),item["item"],item.get("period"))
+                matches[key]=matches.get(key,False) or bool(item.get("incomplete"))
+        return dict(phase="complete",revision=snap,items=[],restricted=rejected,
+                    count=len(matches),incompleteCount=sum(matches.values()))
     return dict(phase="complete",revision=snap,items=items,restricted=rejected)
 
 

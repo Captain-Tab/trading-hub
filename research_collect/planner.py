@@ -2,7 +2,7 @@
 from datetime import datetime
 from itertools import product
 from research_data.catalog import CATEGORIES, AUTHORITY
-from research_data.collection import matches_material
+from research_data.collection import relevant
 from research_data.safety import security_profile
 from research_data.contracts import require, instant, digest, Rejected
 from .registry import read, endpoints, source_identity
@@ -53,24 +53,6 @@ def resolve(scope,ctx):
     if options["count"]==1:
         return dict(scope,entityId=ids[0]),[]
     return scope,ids or [None]
-
-
-def relevant(s,d):
-    if "entityId" in s and s["entityId"] not in d.get("entityIds",[]):
-        return False
-    if not matches_material(s,d):
-        return False
-    if any(k+"s" in s and d.get(k) not in s[k+"s"] for k in ("sourceId","endpointId")):
-        return False
-    if "cutoff" in s or "start" in s:
-        if not d.get("published"):
-            return False
-        pub=instant(d["published"])
-        if "start" in s and not instant(s["start"])<=pub<instant(s["end"]):
-            return False
-        if "cutoff" in s and max(pub,instant(d.get("publishedRevision") or pub))>=instant(s["cutoff"]):
-            return False
-    return "asOf" not in s or instant(d["acquired"])<instant(s["asOf"])
 
 
 def policy(q,ctx,d):

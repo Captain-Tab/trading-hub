@@ -61,6 +61,21 @@ class Archive(Fixtures):
         self.assertEqual(self.call("news_index","query")["count"],0)
         self.assertFalse(self.run_query()["result"]["items"])
 
+    def test_collection_stats_filter_index_and_count_archive_once(self):
+        self.endpoint()
+        self.run_query(storagePolicy="index")
+        scope=dict(sourceIds=["ir"],category="earnings",periods=["Q1"],required="link")
+        def stats(**change):
+            return self.call("collection","query",scope=scope|change,mode="stats")
+        self.assertEqual(stats()["count"],1)
+        self.assertEqual(stats()["items"],[])
+        for change in (dict(category="post"),dict(sourceIds=["other"]),dict(periods=["Q2"])):
+            with self.subTest(change=change):
+                self.assertEqual(stats(**change)["count"],0)
+        self.run_query(storagePolicy="archive")
+        result=stats()
+        self.assertEqual((result["count"],result["incompleteCount"],result["items"]),(1,0,[]))
+
     def pair(self,channels):
         for name,ch in zip(("a","b"),channels):
             self.endpoint(name,documentId="same",channelId=ch)

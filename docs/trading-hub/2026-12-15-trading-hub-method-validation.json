@@ -1,0 +1,482 @@
+{
+  "coverage": {
+    "business": [
+      "upstream_material",
+      "component_supplier",
+      "equipment_test",
+      "foundry_osat",
+      "fabless_designer",
+      "system_integrator",
+      "infrastructure_power",
+      "hyperscaler_platform",
+      "software_application",
+      "value_cyclical",
+      "other"
+    ],
+    "stage": [
+      "rnd",
+      "sampling",
+      "qualification",
+      "volume_ramp",
+      "steady_state",
+      "decline"
+    ],
+    "role": [
+      "chokepoint",
+      "price_setter_anchor",
+      "downstream_platform",
+      "integrator_or_commodity",
+      "diluter_or_story",
+      "non_ai_compounder"
+    ],
+    "bottleneck": [
+      "now",
+      "filling",
+      "coming",
+      "monopoly_not_bottleneck",
+      "diluted_exposure",
+      "resolving",
+      "not_bottleneck",
+      "unknown"
+    ],
+    "risk": [
+      "moonshot",
+      "rerating",
+      "western_twin",
+      "binary_restructuring",
+      "steady_compounder",
+      "anchor",
+      "avoid"
+    ],
+    "supply": 13,
+    "sic": {
+      "3674": "general",
+      "6021": "bank",
+      "6200": "broker",
+      "6300": "insurer",
+      "6798": "reit",
+      "6799": "financial_other",
+      "6510": "real_estate",
+      "4900": "utility"
+    }
+  },
+  "companies": {
+    "amd": {
+      "officialInputs": [
+        11536,
+        7685,
+        6203
+      ],
+      "hub": {
+        "phase": "partial",
+        "date": "2026-06-27",
+        "growth": 50.11060507482108,
+        "margin": 53.77080443828016
+      },
+      "suoha": {
+        "growth": 50.11,
+        "margin": 53.77
+      },
+      "screen": [
+        "operating",
+        "operating"
+      ],
+      "methodInputs": {
+        "business": "fabless_designer",
+        "stage": "volume_ramp",
+        "role": "integrator_or_commodity",
+        "risk": "anchor",
+        "bottleneck": "not_bottleneck",
+        "sic": "3674",
+        "indicators": {
+          "profit_ttm": 6434000000,
+          "growth_pct": 50.11,
+          "profit_growth_pct": 127.03,
+          "pe_ttm": 139.19
+        }
+      },
+      "cards": [
+        "identity",
+        "company",
+        "funding",
+        "general",
+        "supply",
+        "fabless_designer",
+        "volume_ramp",
+        "screen_operating",
+        "constraint_not_bottleneck",
+        "role_integrator_or_commodity",
+        "risk_anchor",
+        "challenge"
+      ],
+      "fileHash": "26c874c2c55a3b44f42ecb10c4a8fa551a083e58d75f1112d705b478d234e9c6"
+    },
+    "axti": {
+      "officialInputs": [
+        47589,
+        17974,
+        21366
+      ],
+      "hub": {
+        "phase": "partial",
+        "date": "2026-06-30",
+        "growth": 164.76577278290864,
+        "margin": 44.89692996280653
+      },
+      "suoha": {
+        "growth": 164.77,
+        "margin": 44.9
+      },
+      "screen": [
+        "unknown",
+        "operating"
+      ],
+      "methodInputs": {
+        "business": "upstream_material",
+        "stage": "volume_ramp",
+        "role": "chokepoint",
+        "risk": "rerating",
+        "bottleneck": "now",
+        "sic": null,
+        "indicators": {
+          "profit_ttm": null,
+          "growth_pct": 164.77,
+          "profit_growth_pct": null,
+          "pe_ttm": null
+        }
+      },
+      "cards": [
+        "identity",
+        "company",
+        "funding",
+        "general",
+        "supply",
+        "upstream_material",
+        "volume_ramp",
+        "constraint_now",
+        "role_chokepoint",
+        "risk_rerating",
+        "challenge"
+      ],
+      "fileHash": "47ecb71039f0e6d5ed4b566c58089054059e23c49f7071096e888e98b876a0f5"
+    },
+    "mu": {
+      "officialInputs": [
+        54229,
+        11315,
+        47047
+      ],
+      "hub": {
+        "phase": "partial",
+        "date": "2026-09-03",
+        "growth": 379.26646045072914,
+        "margin": 86.75616367626178
+      },
+      "suoha": {
+        "growth": 379.27,
+        "margin": 86.76
+      },
+      "screen": [
+        "unknown",
+        "operating"
+      ],
+      "methodInputs": {
+        "business": "upstream_material",
+        "stage": "volume_ramp",
+        "role": "chokepoint",
+        "risk": "rerating",
+        "bottleneck": "now",
+        "sic": null,
+        "indicators": {
+          "profit_ttm": null,
+          "growth_pct": 379.27,
+          "profit_growth_pct": null,
+          "pe_ttm": null
+        }
+      },
+      "cards": [
+        "identity",
+        "company",
+        "funding",
+        "general",
+        "supply",
+        "upstream_material",
+        "volume_ramp",
+        "constraint_now",
+        "role_chokepoint",
+        "risk_rerating",
+        "challenge"
+      ],
+      "fileHash": "d9464f612b60589e75484a53ce1ea604b51feada9bd0c0e7bdfed96f6d0c815e"
+    }
+  },
+  "prices": {
+    "amd": {
+      "method": "PE",
+      "hub": {
+        "bear": 210.0229002197161,
+        "base": 389.8152314684125,
+        "bull": 676.0770617440694
+      },
+      "suoha": {
+        "bear": 210.0229,
+        "base": 389.8152,
+        "bull": 676.0771
+      },
+      "maxError": 3.825593057626975e-05
+    },
+    "amdEV": {
+      "method": "EV/Sales",
+      "hub": {
+        "bear": 111.28880123864734,
+        "base": 139.6429534900273,
+        "bull": 174.530317848416
+      },
+      "suoha": {
+        "bear": 111.2888,
+        "base": 139.643,
+        "bull": 174.5303
+      },
+      "maxError": 4.650997269095569e-05
+    },
+    "axti": {
+      "method": "PS",
+      "hub": {
+        "bear": 13.309204263583622,
+        "base": 45.314671659344235,
+        "bull": 104.57231921387131
+      },
+      "suoha": {
+        "bear": 13.3092,
+        "base": 45.3147,
+        "bull": 104.5723
+      },
+      "maxError": 2.8340655767067346e-05
+    },
+    "mu": {
+      "method": "PS",
+      "hub": {
+        "bear": 424.2444338325984,
+        "base": 883.84257048458,
+        "bull": 1263.8948757929495
+      },
+      "suoha": {
+        "bear": 424.2444,
+        "base": 883.8426,
+        "bull": 1263.8949
+      },
+      "maxError": 3.3832598433036765e-05
+    },
+    "marchMUPE": {
+      "method": "PE",
+      "hub": {
+        "bear": 146.01585314977055,
+        "base": 373.279098873592,
+        "bull": 630.997079682937
+      },
+      "suoha": {
+        "bear": 146.0159,
+        "base": 373.2791,
+        "bull": 630.9971
+      },
+      "maxError": 4.685022943817785e-05
+    },
+    "marchMUDiluted": {
+      "method": "PE",
+      "hub": {
+        "bear": 119.14893617021276,
+        "base": 304.59574468085106,
+        "bull": 514.8936170212766
+      },
+      "suoha": {
+        "bear": 119.1489,
+        "base": 304.5957,
+        "bull": 514.8936
+      },
+      "maxError": 4.4680851033263025e-05
+    },
+    "marchMUEV": {
+      "method": "EV/Sales",
+      "hub": {
+        "bear": 186.30145320539563,
+        "base": 252.63436935057712,
+        "bull": 290.59849116951744
+      },
+      "suoha": {
+        "bear": 186.3015,
+        "base": 252.6344,
+        "bull": 290.5985
+      },
+      "maxError": 4.6794604372735193e-05
+    }
+  },
+  "control": {
+    "amd": {
+      "original": "passed",
+      "wrongValue": "ERROR: lens:implied_per_share_mismatch:base",
+      "noEvidence": "ERROR: document.evidence:minItems violation",
+      "noFalsifiers": "ERROR: lens:falsification_missing",
+      "late": "ERROR: lens:as_of_after_research_cutoff",
+      "unsupported": "passed",
+      "expired": "passed"
+    },
+    "axti": {
+      "original": "passed",
+      "wrongValue": "ERROR: lens:implied_per_share_mismatch:base",
+      "noEvidence": "ERROR: document.evidence:minItems violation",
+      "noFalsifiers": "ERROR: lens:falsification_missing",
+      "late": "ERROR: lens:as_of_after_research_cutoff",
+      "unsupported": "passed",
+      "expired": "passed"
+    },
+    "mu": {
+      "original": "passed",
+      "wrongValue": "ERROR: lens:implied_per_share_mismatch:base",
+      "noEvidence": "ERROR: document.evidence:minItems violation",
+      "noFalsifiers": "ERROR: lens:falsification_missing",
+      "late": "ERROR: lens:as_of_after_research_cutoff",
+      "unsupported": "passed",
+      "expired": "passed"
+    }
+  },
+  "boundary": {
+    "nocash": {
+      "values": {
+        "method": "EV/Sales",
+        "hub": {
+          "bear": "净债务未知",
+          "base": "净债务未知",
+          "bull": "净债务未知"
+        },
+        "suoha": {
+          "bear": 105.0115,
+          "base": 133.6509,
+          "bull": 169.0193
+        },
+        "maxError": null
+      },
+      "validate": "ERROR: lens:ev_sales_requires_net_debt"
+    },
+    "negative": {
+      "values": {
+        "method": "PE",
+        "hub": {
+          "bear": "非正盈利不适用市盈率",
+          "base": "非正盈利不适用市盈率",
+          "bull": "非正盈利不适用市盈率"
+        },
+        "suoha": {
+          "bear": -525.0573,
+          "base": -233.8891,
+          "bull": -45.0718
+        },
+        "maxError": null
+      },
+      "validate": "passed"
+    },
+    "9": [
+      "loss_no_growth",
+      "loss_no_growth"
+    ],
+    "10": [
+      "loss_transition",
+      "operating"
+    ],
+    "24.99": [
+      "loss_transition",
+      "operating"
+    ],
+    "25": [
+      "ramp",
+      "ramp"
+    ],
+    "26": [
+      "ramp",
+      "ramp"
+    ],
+    "None": [
+      "unknown",
+      "loss_no_growth"
+    ]
+  },
+  "timeline": {
+    "amd2026-03-09": [
+      8,
+      2
+    ],
+    "amd2026-03-10": [
+      8,
+      2
+    ],
+    "axti2026-03-09": [
+      35,
+      10
+    ],
+    "axti2026-03-10": [
+      36,
+      10
+    ],
+    "mu2026-03-09": [
+      10,
+      9
+    ],
+    "mu2026-03-10": [
+      10,
+      10
+    ],
+    "2026-03-10T07:34:20Z": {
+      "n": 3,
+      "visible": false,
+      "phase": "partial"
+    },
+    "2026-03-10T07:34:21Z": {
+      "n": 4,
+      "visible": true,
+      "phase": "partial"
+    },
+    "2026-03-18T23:00:06Z": "2025-11-27",
+    "2026-03-18T23:00:07Z": "2026-02-26"
+  },
+  "hubSyntheticControls": {
+    "baseline": "green",
+    "missingTests": "yellow",
+    "wrongSource": "yellow",
+    "veto": "red",
+    "expired": "green",
+    "unsupported": "green"
+  },
+  "catalogCounts": {
+    "v1": {
+      "cards": 8,
+      "questions": 27
+    },
+    "v2": {
+      "cards": 62,
+      "questions": 116
+    }
+  },
+  "referenceFiles": {
+    "scripts/company_check.py": "766a02a12b7977964b6418fee5dcf3034491688d02ed4d0c692005e3cfd86f27",
+    "scripts/serenity_lens.py": "af24fcff5553fb8df34c6d9c79c9cb8cef25fa332a3bcded67f2636ba97617dc",
+    "scripts/serenity_timeline.py": "2a9c6fd38896ff25ebbfe74823308d58be1f22a3ad32d9d9b6c46a747bf62b9b",
+    "scripts/validate_research_output.py": "b5720a4ec54345ae0d4b2b7b8611e61c1e97908cfc053e3abf99bd50ecd40fda",
+    "examples/amd-serenity-lens.json": "dcb3d9593463942fe6a9fdbe43ef432d1a045801efd99dbe4777ddc512e5b62d",
+    "examples/axti-serenity-lens.json": "f9ebe5d70aec139e2a227fd863c008a6d7b6174b8a2a57e74faa01a5b1f8c3db",
+    "examples/live/amd-snapshot-2026-10-19.json": "26c874c2c55a3b44f42ecb10c4a8fa551a083e58d75f1112d705b478d234e9c6",
+    "examples/live/axti-snapshot-2026-10-18.json": "47ecb71039f0e6d5ed4b566c58089054059e23c49f7071096e888e98b876a0f5",
+    "examples/live/mu-pack-2026-10-18/snapshots/MU.json": "d9464f612b60589e75484a53ce1ea604b51feada9bd0c0e7bdfed96f6d0c815e",
+    "examples/mu-serenity-lens.json": "ea2b0f122ca68068d25f8718685de343b6e963fd5b24f6a36979e6d643ba2485",
+    "schemas/serenity-lens.schema.json": "0bc3c7a80a86b894adf422da463edb4543d1c32989a7014f7e3492b4dde3a36b"
+  },
+  "realChecks": {
+    "axtiShareChange": 40.07549759780371,
+    "axtiPerShareSales": 89.01647848728398,
+    "axtiOCFHalfYearUSD": -900000,
+    "muMargins": [
+      74.41324392288348,
+      84.56194519490545,
+      86.75616367626178
+    ],
+    "jpmCET1_change_pp": -1.1
+  }
+}

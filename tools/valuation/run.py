@@ -30,6 +30,12 @@ def run(request,root):
                 results[name]={"missing":"非正盈利不适用市盈率"}
                 continue
             equity = sales*margin*multiple
+        elif request["method"] in ("PS","P/S"):
+            if sales==0:
+                results[name]={"missing":"零收入不适用市销率"}
+                continue
+            # 市销率的分子已经是股权价值，不再扣净债务。
+            equity = sales*multiple
         elif request["method"]=="EV/Sales":
             if request.get("netDebt") is None:
                 results[name]={"missing":"净债务未知"}

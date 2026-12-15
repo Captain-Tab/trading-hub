@@ -54,7 +54,8 @@ def convert_post(db,root,row,directory,restricted):
             and instant(post["created_at"])==timestamp(row["published"]),"identity_conflict")
     text=(post.get("article") or {}).get("plain_text") or (post.get("note_tweet") or {}).get("text") or post["text"]
     require(item["text"]==text and digest(text.encode())==row["body"],"digest_mismatch")
-    data=dict(text=text,sourceId=row["author"],platform="x",published=post["created_at"],url=item["url"],capture="legacy")
+    data=dict(text=text,sourceId=row["author"],platform="x",category="post",
+              published=post["created_at"],url=item["url"],capture="legacy")
     at=timestamp(row["obtained"]) if row["obtained"] else now()
     ingest(db,key,data,at,raw=raw,channel="x-api",locator=sha)
     return True

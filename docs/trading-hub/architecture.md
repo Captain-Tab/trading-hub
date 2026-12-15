@@ -2,7 +2,7 @@
 
 > **阅读入口**　2026-12-15。本文说明研究任务与合约服务各自怎样工作、数据由谁维护，以及后续在哪一层增加能力。实现状态按本地仓库核对，未核实线上部署。
 >
-> **当前进度**　账号和公司研究已有案例，公共资料库与按需采集已通过隔离验证。本地旧账号库仍待迁移。知识、分析、决策三个独立模块以及服务数据接入均属规划。
+> **当前进度**　本地旧账号库已迁移并完成恢复演练。研究方法库 v2 已接入公司和账号研究流程。独立分析判断、综合决策以及服务数据接入仍属规划。
 
 [全景](#overview) · [目录与职责](#modules) · [研究入口](#entry) · [数据流](#data-flow) · [判断与决策](#judgment) · [合约服务](#services) · [案例](#case) · [路线与文档](#roadmap)
 
@@ -17,7 +17,8 @@
 用户问题 → skills/ 选择任务
             ├─ 材料、账号或公司研究 → tools/ 核验与计算 → 研究结果
             │                           └─ 按需读取公司库与行情库
-            ├─ 资料管理 → research_data → 公共资料库（本地待切换）
+            ├─ 选择研究问题 → research_knowledge → 证据清单、反例和缺口处理
+            ├─ 资料管理 → research_data → 公共资料库
             └─ 按需获取 → research_collect
                            ├─ 查库，必要时读取外部渠道或本地包
                            └─ 获准保存 → research_data
@@ -53,7 +54,7 @@ HYPE-copy 读取 SoDEX 目标仓位和 Hyperliquid 行情 → 模拟跟单记录
 trading-hub/
 ├── research_collect/       信息源登记、按需采集和续办           三期 B
 ├── research_data/          公共资料、版本、证据和时间线         三期 A
-├── research_knowledge/     研究方法、适用条件、案例索引         四期 A · 规划
+├── research_knowledge/     研究方法、适用条件、案例索引         四期 A · v2 已实现
 ├── research_analysis/      证据比较、判断与证伪                 四期 B · 规划
 ├── research_decision/      任务组织、优先级与复查安排           五期 · 规划
 ├── service/                交易员发现、持仓监控、模拟跟单       已有独立服务
@@ -102,7 +103,7 @@ Skill 决定研究步骤、证据标准和交付方式。单独研究一家公�
 | [financial-metrics](../../tools/financial-metrics/) | 计算同口径财务指标和同比 | 缺少可比基期时列原因 |
 | [market-data](../../tools/market-data/) | 获取或导入证券行情并保存快照 | 区分证券、市场、币种和复权口径 |
 | [market-analysis](../../tools/market-analysis/) | 计算均线、位置与样本覆盖 | 只用已收盘数据，样本不足时标明 |
-| [valuation](../../tools/valuation/) | 按 PE 或 EV/Sales 计算三情景估值 | 结果取决于收入、利润率、倍数、净债务和稀释等输入 |
+| [valuation](../../tools/valuation/) | 按 PE、P/S 或 EV/Sales 计算三情景估值 | 结果取决于收入、利润率、倍数、净债务和稀释等输入 |
 | [event-performance](../../tools/event-performance/) | 计算事件后的收益、超额收益和回撤 | 市场表现与作者真实盈亏分开 |
 
 根目录的 `tools/` 面向投研调用。`service/tool/` 是服务内部的格式化、去重、快照与通知辅助代码。两个目录的调用方和职责不同。详见[独立投研框架](2026-12-13-independent-research.md)及[美股工具输入输出](../../tools/research.md)。
@@ -147,7 +148,7 @@ Skill 决定研究步骤、证据标准和交付方式。单独研究一家公�
 | `study/account/`、`study/company/` | 人可阅读的档案和研究结果 | 从结论回到使用的证据、假设与时点 |
 | `service/` 的运行状态与日志 | 监控快照、模拟对账进度、通知和运维记录 | 服务自行维护，当前没有自动写入公共资料库的通路 |
 
-**本地切换状态**　当前工作区仍有 `data/social.sqlite` 和 Serenity 旧原件，尚无 `research.sqlite` 与 `research.active`。新公共接口在此状态下返回 `migration_required`。迁移处理账号、原帖、事件、窗口、游标、缺口和费用记录。公司库、行情库及已有报告保持原位。详见[切换设计](2026-12-14-trading-hub-research-data.md#7-旧库如何切换)和[迁移实现](../../research_data/storage/migration.py)。
+**本地切换状态**　2026-12-15 已启用 `data/research.sqlite` 与配套的 `research.active`。Serenity 的 4 条原帖和 4 个事件可回读，仍有 17 条缺口及 1 个未结束窗口。旧库和原件保留，公司库、行情库及报告保持原位。见[切换验收](../../tools/research-data/validation.md#local-switch)和[迁移实现](../../research_data/storage/migration.py)。这些数据库与备份均不进入 Git，其他工作区须单独核实状态。
 
 ### 4.3 读到什么就说明什么
 
@@ -166,7 +167,11 @@ Skill 决定研究步骤、证据标准和交付方式。单独研究一家公�
 | 四期 B · 分析判断 | 本次证据能证明什么 | 判断售价变化是否传导到利润，列出其他可能解释及缺失期间 |
 | 五期 · 综合决策 | 现在先做什么 | 决定优先补哪份资料、是否继续跟踪、何时重新判断 |
 
-已有 [judgment.py](../../skills/research-company/scripts/judgment.py) 能检验调用方提供的三道关卡、共识证据、否决项和证伪条件。四期要补的是从材料形成判断的过程。五期再把不同研究结论组织成可解释的选择。三者共用可追溯的证据，避免每层另存一份原文。
+[研究方法库](../../research_knowledge/README.md)按对象、业务和产品阶段给出调查问题。已有 [judgment.py](../../skills/research-company/scripts/judgment.py) 校验显式选择的 Serenity 方法。颜色只反映这套规则的检查结果。
+
+**第四期 B 按顺序交付。** B1 统一单位、阶段名称、证据引用和复查规则。B1 验收通过后，B2 通过现有公司 Skill 独立研究，按问题选用工具。只问经营情况时可跳过行情与估值。AI 对照原文解释主张，程序复核时点、引用和计算。详见[分析与判断](2026-12-15-trading-hub-research-analysis.md)。
+
+分析结果按主张给出依据、分歧和改判条件。B3 预留账号观点交叉验证。第五期结合用户目标比较各项判断，安排下一步。上述规划都不要求新增数据库或模型服务。
 
 <a id="services"></a>
 
@@ -201,9 +206,10 @@ Skill 决定研究步骤、证据标准和交付方式。单独研究一家公�
 | 一、二期 | [账号验收](2026-12-14-account-validation.md) · [公司验收](2026-12-14-company-validation.md) | 原帖和事件可复核，公司可独立研究，历史对照可复算 |
 | 三期 A | [资料库设计](2026-12-14-trading-hub-research-data.md) · [离线验收](../../tools/research-data/validation.md) | 版本、权限、撤销、迁移和查询已在隔离环境验证 |
 | 三期 B | [采集设计](2026-12-14-trading-hub-research-collect.md) · [采集验收](../../tools/research-collect/validation.md) | 能解释实际取得范围、保存方式、费用和缺口 |
-| 三期收尾 | [真实库切换](../../tools/research-data/README.md) | 备份、旧库与原件核对、切换后回读、恢复演练 |
-| 四期 A | [研究知识](2026-12-15-trading-hub-research-knowledge.md) | 对一个研究问题给出适用方法、证据清单与反例 |
-| 四期 B | [分析判断](2026-12-15-trading-hub-research-analysis.md) | 同一问题得到带出处、时点和反证的可复查判断 |
+| 三期收尾 | [真实库切换](../../tools/research-data/validation.md#local-switch) | 已完成备份、旧库与原件核对、切换后回读、恢复演练 |
+| 四期 A | [研究知识](2026-12-15-trading-hub-research-knowledge.md) | v2 已区分行业、财务筛选和产品阶段。见[Suoha 离线实测与反例](2026-12-15-trading-hub-method-validation.md) |
+| 四期 B1 → B2 | [分析判断](2026-12-15-trading-hub-research-analysis.md) | 先统一公共规则，再对公司独立形成带出处、时点和反证的判断 |
+| 四期 B3 · 预留 | 账号交叉验证 | 独立研究完成后，再对照账号原始观点 |
 | 五期 | [综合决策](2026-12-15-trading-hub-research-decision.md) | 多项判断可比较，缺关键证据时能暂缓并说明原因 |
 | 后续 | 持续跟踪与反馈 | 新披露触发复查，旧结论和当时依据仍可回看 |
 

@@ -54,6 +54,7 @@ service/HYPE-watch/log/
 /data/*.sqlite*
 /data/research.active
 /data/research.switching
+/data/backups/
 /archive/
 /study/account/*/origin/x/
 

@@ -1,4 +1,36 @@
-# 第三期 A · 研究资料库离线验收记录
+# 第三期 A · 研究资料库验收记录
+
+<a id="local-switch"></a>
+
+## 2026-12-15 本地旧账号库切换
+
+本次只处理当前工作区的 `social.sqlite` v2 和对应 Serenity 原件。先在副本迁移、备份、恢复并复算，再由 `maintain.py migrate` 切换本地活动库。用正式快照恢复到另一空目录，补入独立的公司和行情库副本后重复核对。全程未调用外部 API。
+
+| 核对项 | 实测 |
+|---|---|
+| 身份和证据 | 1 个账号，4 条原帖，4 个事件。原始字节、摘要、时间线正文和事件引用与旧库相符。旧报告的链接可定位，未据此声称历史引用版本已证实 |
+| 历史进度 | 2 个窗口，4 条窗口成员，保留游标和历史。1 个窗口未结束，17 条缺口，查询均保留部分覆盖状态 |
+| 原有预算记录 | `serenity-dec14` 保留 0.24 美元和 40 条的旧账字段。不能据此确定真实扣费。无新请求或预留 |
+| 采集回读 | 迁移写入 `category=post` 后，按账号查 3 月 10 日 UTC 前 12 小时，`local_only` 返回 4 条正文，窗口仍为 `partial`。没有入口扫描记录，不能据此认定整段已采完 |
+| 时间隔离 | 以 3 月 10 日 12:00 UTC 作为系统取得时间上限时返回 0 条。实际原件在 12 月取得 |
+| 下游复算 | 旧 X 窗口命令返回 4 条、17 个缺口、0 次请求。账号档案引用通过。MU 的财报版本、财务指标、技术指标、情景估值和 7 个交易日相对 QQQ 的表现均与已有案例相符 |
+| 备份与恢复 | SQLite 完整性、外键、原件摘要、代次和清除记录核对通过。旧库、四份原件、账号报告、公司与行情库切换前后 SHA-256 相同 |
+
+本机 `data/backups/2026-12-15/` 下的 `legacy/` 保存旧库和原件，`active/` 保存新研究库快照。另有校验清单和迁移摘要。备份在本地同一磁盘，不含公司库、行情库或报告副本。保留活动库及代次标记，后续恢复按[维护说明](README.md#维护说明)写入隔离目录。
+
+### 本地回读复测
+
+在项目根运行以下只读命令。具体数字对应切换当日的本机数据，新增采集后以实际输出为准。
+
+```bash
+node tools/x-post/sync.mjs --mode all --handle aleabitoreddit --from 2026-03-10T00:00:00Z --to 2026-03-10T12:00:00Z
+python3 -B skills/research-account/scripts/check_references.py study/account/serenity
+echo '{"kind":"comparison","instrument":"NASDAQ:MU:STOCK:USD","benchmark":"NASDAQ:QQQ:ETF:USD","eventId":"x:2031272426961776663","eventVersion":1,"sessions":7,"cutoff":"2026-03-20T00:00:00Z"}' | python3 -B skills/research-company/scripts/research.py
+```
+
+迁移和采集衔接的[回归测试](../../research_collect/tests/test_legacy_posts.py)使用隔离数据，覆盖正文可读、窗口不完整、来源与入口不匹配、文种过滤和取得时间限制。
+
+## 2026-12-14 隔离环境记录
 
 2026-12-14 · trading-hub-research-data · 原计划 68 步、修复复验 7 个阶段，43 项原规格场景均有测试映射。下方合计 207 项测试，其中包含 27 项修复回归。单个测试通过仅说明其断言成立。
 

@@ -127,6 +127,24 @@ class Research(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.tool("valuation",**data)
 
+    def test_price_to_sales_uses_equity_and_diluted_shares(self):
+        data = valuation()
+        data["method"] = "PS"
+        for case in data["cases"].values():
+            case.pop("margin")
+        for debt in (None, 4_000_000_000, -4_000_000_000):
+            result = self.tool("valuation", **data, netDebt=debt)["results"]["base"]
+            self.assertEqual(float(result["equity"]), 40_000_000_000)
+            self.assertAlmostEqual(float(result["perShare"]), 40_000_000_000 / 120_000_000)
+            if debt is not None:
+                ev = self.tool("valuation", **dict(data, method="EV/Sales"), netDebt=debt)["results"]["base"]
+                self.assertEqual(float(ev["equity"]), 40_000_000_000 - debt)
+        data["cases"]["bear"]["revenue"] = 0
+        self.assertIn("missing", self.tool("valuation", **data)["results"]["bear"])
+        data["cases"]["base"]["currency"] = "EUR"
+        with self.assertRaises(ValueError):
+            self.tool("valuation", **data)
+
     def test_s06(self):
         result = assess({"veto":["资金断裂"],"draft":"green"},set())
         self.assertEqual((result["level"],result["reasons"],result["expectation"]["missing"]),

@@ -16,7 +16,7 @@
 | market-analysis | instrument、market（行情输出）、period（日数）、cutoff | SMA、样本、相对位置，缺样时只报数量 |
 | event-performance | event（id、version、subject、knownAt、evidenceIds）、instrument、market、benchmark（基准行情输出）、cutoff、sessions | 首个严格晚于事件的收盘价至随后 N 个交易日。须传足够行情及覆盖窗口的 holidays、earlyCloses 日期数组，没有特殊日期时省略。sync 需对应行情已归档 |
 | financial-metrics | company（公司数据输出）、cutoff | 当前与上年可比期、公式、输入、缺失原因 |
-| valuation | method 为 PE 或 EV/Sales，period、currency、shares、cases。各 bear/base/bull 写 revenue、multiple、dilution。PE 再填 margin，EV/Sales 再填顶层 netDebt | 比例按小数，金额与股数用原单位，输出股权价值、摊薄股数、每股值 |
+| valuation | method 为 PE、P/S（也接受 PS）或 EV/Sales，period、currency、shares、cases。各 bear/base/bull 写 revenue、multiple、dilution。PE 再填 margin，EV/Sales 再填顶层 netDebt，P/S 直接算股权价值，不扣净债务 | 比例按小数，金额与股数用原单位，输出股权价值、摊薄股数、每股值 |
 
 公司入口 `python3 -B skills/research-company/scripts/research.py < request.json`。kind 默认为 company，填 instrument、cutoff、period（日数）、valuation（自动代入报告股数与净债务）。可选 method 的三关和证伪条件见 test_company.py 中 test_s12。kind 为 comparison 时填 eventId、eventVersion、instrument、benchmark（证券标识）、sessions、cutoff 及日历例外。
 

@@ -26,6 +26,7 @@ with TemporaryDirectory() as tmp:
 
 - 来源用 source，平台、外部 ID 和 handle 放在 data 中。实体用 entity，关系用 relation。内容 ID 使用 x: 加字符串帖子 ID。变更带 operationId，已有对象带 expectedRevision。软删除为 remove，恢复为 restore。永久清除用 preview + operation=purge，核对后另发 purge，带 manifest。
 - `source.get` 默认保留历史可读数等统计。只需核对来源资料和修订时显式传 `mode: "brief"`，省略 stats 并跳过历史资料扫描。
+- `collection.query` 的 `mode: "stats"` 只统计范围内可见的本地命中，按入口、资料和期间去重。返回 `count`、其中标记批次未完成的 `incompleteCount`、受限计数 `restricted` 和空的 `items`。查询执行成功不代表窗口已采完。需要判断材料是否满足阅读要求或还缺哪些目标时，使用采集入口的覆盖与缺口结果。
 - import 预览可指定 scope.sourceId、channel、start、end、batchSize。本地包和手工 data 列表二选一。恢复用原输入、原 manifest 和原操作键发 resume。查询 content、annotation 或 timeline，模式 stats、brief、full。original 仅单项 get，提供 version 与 acquisitionId。
 - sync 使用 scope 包含 author、handle、mode、start、end，ids 按单个 id 请求。data 指定 job、price 和 caps（usd 为十进制字符串、posts 为整数）。身份、计数与分页均按独立的真实请求预留。仅在确认当前访问资格及实际费率后才能发 commit。每次返回一页，下一页重新预览。旧操作 resume 仅对账，提交未知时停止。导出使用 export 的 preview 和 commit，指定新文件 target、format 及同一查询条件。
 

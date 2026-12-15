@@ -1,5 +1,7 @@
 # 项目文档
 
+**[Trading Hub 总体架构](trading-hub/architecture.md)**　从这里查看投研与合约服务的模块分工、数据流、分期进度和专题索引。
+
 ## 业务
 
 - [跟单核心流程](copy/core-flow.md)、[Hyperliquid 跟单蓝图](hype/copy-trade-blueprint.md)、[跟单策略](principles/copy-trade-strategy.md)

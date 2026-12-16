@@ -128,10 +128,46 @@ def issuer(instrument):
     return symbol(instrument) if ":" in instrument else instrument
 
 
-def check_opportunity(note, analysis):
+def supply_evidence(note, company, disclosure, facts, claims):
+    """从已复核的关系原表还原方向。产品及合约有效期仍须回读原文。"""
+    def names(source):
+        return {symbol(source["instrument"]).casefold(), source["name"].strip().casefold()}
+
+    if not company.get("name") or not disclosure.get("name"):
+        return None
+    supply = note["supply"]
+    own = names(company)
+    other = supply["counterparty"].strip().casefold()
+    if str(note.get("candidate","")).strip().casefold() not in own or other in own:
+        return None
+    role = supply["role"]
+    if disclosure["instrument"] == company["instrument"]:
+        expected = {"supplier":"customer", "customer":"supplier"}[role]
+        peers = {other}
+    else:
+        if other not in names(disclosure) or int(company["cik"]) == int(disclosure["cik"]):
+            return None
+        expected, peers = role, own
+
+    link = next((c for c in claims if c["id"] == note.get("link")), None)
+    if (not link or link["kind"] != "fact" or link["status"] != "support"
+            or link["instrument"] != disclosure["instrument"]):
+        return None
+    for fact in facts:
+        if fact.get("relation") != expected or fact["name"].strip().casefold() not in peers:
+            continue
+        if any(ref.get("direction")=="support" and all(ref.get(k)==fact[k] for k in
+               ("accession","version","location")) for ref in link["refs"]):
+            return dict(disclosedBy=disclosure["instrument"], role=role,
+                        counterparty=supply["counterparty"], **{k:fact[k] for k in
+                        ("section","period","accession","version","location","knownAt","source")})
+    return None
+
+
+def check_opportunity(note, analysis, *, evidence=None):
     """检查调查优先级的依据和缺项，不评价语义、估值高低或交易方向。"""
     required = ("candidate","link","driver","transmission","alternative","pricing","counterexample","revisit")
-    if not isinstance(note,dict) or set(note)-set(required):
+    if not isinstance(note,dict) or set(note)-set(required)-{"supply"}:
         raise ValueError("机会复核字段无效")
     gaps = ["缺少 "+k for k in required if not isinstance(note.get(k),str) or not note[k].strip()]
     if gaps:
@@ -142,7 +178,7 @@ def check_opportunity(note, analysis):
     claims = {c["id"]:c for c in analysis["claims"] if c["status"]=="support" and c["kind"]=="fact"}
     link = claims.get(note["link"],{})
     driver = claims.get(note["driver"],{})
-    matched = any(
+    matched = evidence is not None if "supply" in note else any(
         candidate["name"].strip().casefold()==name and candidate["relation"] not in ("investor","coMention")
         and ref.get("direction")=="support"
         and candidate["ref"].get("factLocation",candidate["ref"].get("location"))==ref["location"]
@@ -154,3 +190,21 @@ def check_opportunity(note, analysis):
     if not driver.get("condition") or not driver.get("unit"):
         gaps.append("需有单独核对且获支持的经营数值主张")
     return gaps
+
+
+def relationship_counts(rows):
+    """按本轮核实的身份、方向、产品与有效窗口计数，冲突先交回研究者核对。"""
+    counts = dict(confirmed=0, rejected=0, insufficient=0, unchecked=0)
+    states = {}
+    for row in rows:
+        key = tuple(row.get(k) for k in ("source", "target", "role", "product", "window"))
+        status = row.get("status")
+        if not all(isinstance(v,str) and v.strip() for v in key) or status not in counts:
+            raise ValueError("关系段缺少身份、角色、产品、时间窗或核查状态")
+        if states.setdefault(key,status) != status:
+            raise ValueError("相同关系段须先核对最终状态")
+    for status in states.values():
+        counts[status] += 1
+    checked = len(states) - counts["unchecked"]
+    return dict(counts,total=len(states),checked=checked,
+                rate=counts["confirmed"]/checked if checked else None)

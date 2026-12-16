@@ -16,7 +16,7 @@ from supplement import disclosed_companies, related_companies, supplement
 from judgment import assess, consensus_record
 import expectations
 from report_archive import archive_path, load_prior
-from research_analysis.company import check_opportunity, company_method, filing_sources, investigation
+from research_analysis.company import check_opportunity, company_method, filing_sources, investigation, supply_evidence
 from research_analysis.financial import health
 from research_knowledge import MethodUnavailable
 from research_analysis.evidence import visible_sources
@@ -49,7 +49,47 @@ def inputs(req,root,key,store):
     return call(store+"-data",options,root)
 
 
-def compare_revision(root, report, version, prior):
+def company_ref(req, key):
+    companies = req.get("inputs",{})
+    entry = companies.get(key,{}) if isinstance(companies,dict) else None
+    ref = entry.get("company",{}) if isinstance(entry,dict) else None
+    if not isinstance(ref,dict):
+        raise ValueError("披露方输入及 company 须为对象")
+    return ref
+
+
+def verify_prior_companies(req, root, prior):
+    as_of = req.get("asOf")
+    if as_of and "references" in prior:
+        raise MissingSnapshot("临时资料摘要不可用于系统回放")
+    key = prior["instrument"]
+    relation = prior["analysis"].get("opportunityReview",{})
+    issuer = relation.get("disclosedBy")
+    if not issuer:
+        if as_of:
+            snapshots(root,"company","source",key,version=prior["versions"]["company"],as_of=as_of)
+        return
+
+    # 依据上版确定核验范围，不能因本次删去关系主张或换版而跳过。
+    versions = {key:prior["versions"]["company"]}
+    if issuer != key:
+        versions[issuer] = relation["version"]
+    temporary = {ref["digest"] for ref in prior.get("references",[])}
+    for subject, version in versions.items():
+        options = dict(instrument=subject,cutoff=prior["cutoff"],version=version,asOf=as_of)
+        if version in temporary:
+            ref = company_ref(req,subject)
+            source = ref.get("priorSourceData",ref.get("sourceData"))
+            if not isinstance(source,dict) or digest(source) != version:
+                raise MissingSnapshot(f"需重新提供 {subject} 的原临时供货研究依据")
+            options["sourceData"] = source
+        try:
+            call("company-data",options,root)
+        except ValueError as error:
+            raise MissingSnapshot(f"{subject} 的原供货研究版本不可用") from error
+
+
+def compare_revision(root, report, req, prior):
     previous = prior["analysis"].get("expectations")
     if previous:
         current_part = report["analysis"].get("expectations")
@@ -57,15 +97,12 @@ def compare_revision(root, report, version, prior):
             raise MissingSnapshot("须重核原预期目标")
         if not expectations.comparison_keys(previous) <= expectations.comparison_keys(current_part):
             raise MissingSnapshot("须重核原比较项目和原始版本，临时依据需重新提供")
-    if report["asOf"]:
-        if "references" in prior:
-            raise MissingSnapshot("临时资料摘要不可用于系统回放")
-        snapshots(root, "company", "source", report["instrument"],
-                  version=prior["versions"]["company"], as_of=report["asOf"])
+    verify_prior_companies(req,root,prior)
     current = {item["id"]: item for item in report["analysis"]["claims"]}
     for item in prior["analysis"]["claims"]:
         origin = item.get("origin")
-        if origin and resolve_origin(origin, symbol(report["instrument"]), prior["cutoff"], report["asOf"], root) != origin:
+        issuer = item.get("instrument",report["instrument"])
+        if origin and resolve_origin(origin, symbol(issuer), prior["cutoff"], report["asOf"], root) != origin:
             raise MissingSnapshot("原观点依据已不可用")
         updated = current.get(item["id"])
         if updated and (item.get("condition") or updated.get("condition")):
@@ -77,7 +114,7 @@ def compare_revision(root, report, version, prior):
                for key in sorted(old.keys() | new.keys()) if old.get(key) != new.get(key)]
     old_alerts = set((prior["analysis"].get("health") or {}).get("alerts",{}))
     alerts = set((report["analysis"].get("health") or {}).get("alerts",{}))
-    revision = dict(previous=version, changes=changes, newAlerts=sorted(alerts-old_alerts),
+    revision = dict(previous=req["reviewOf"], changes=changes, newAlerts=sorted(alerts-old_alerts),
                     noLongerFlagged=sorted(old_alerts-alerts),
                     addedFilings=sorted(set(report["filings"]) - set(prior["filings"])))
     if previous:
@@ -92,12 +129,21 @@ def operating_archive(req, report):
         if report["gaps"]:
             raise ValueError("预期比较有缺口，仅预览")
         report = dict(report, expectationsVerifiedAt=datetime.now(timezone.utc).isoformat())
-    source = req.get("inputs", {}).get(req["instrument"], {}).get("company", {}).get("sourceData")
-    if not source or req.get("sync") is True:
+    references = []
+    inputs_by_company = req.get("inputs",{})
+    source = inputs_by_company.get(req["instrument"],{}).get("company",{}).get("sourceData")
+    if source and req.get("sync") is not True:
+        links = [f["source"] for f in source["filings"] if f["accession"] in report["filings"]]
+        references.append(dict(uris=links,digest=report["versions"]["company"],reusable=False,
+                               verifiedAt=datetime.now(timezone.utc).isoformat()))
+    # 同步候选不意味着可以同步或归档交易对方的临时资料。
+    relation = report["analysis"].get("opportunityReview",{})
+    peer = relation.get("disclosedBy")
+    if peer and peer != req["instrument"] and "sourceData" in inputs_by_company[peer]["company"]:
+        references.append(dict(uris=[relation["source"]],digest=relation["version"],reusable=False,
+                               verifiedAt=datetime.now(timezone.utc).isoformat()))
+    if not references:
         return report
-    links = [f["source"] for f in source["filings"] if f["accession"] in report["filings"]]
-    reference = dict(uris=links, digest=report["versions"]["company"], reusable=False,
-                     verifiedAt=datetime.now(timezone.utc).isoformat())
     summary = {k: report[k] for k in ("instrument", "question", "cutoff", "asOf", "versions", "filings", "metrics")}
     if "expectationsVerifiedAt" in report:
         summary["expectationsVerifiedAt"] = report["expectationsVerifiedAt"]
@@ -105,9 +151,42 @@ def operating_archive(req, report):
     for claim in report["analysis"]["claims"]:
         keys = ("id", "status", "origin", "condition", "kind", "period", "unit")
         summary_claim = {k: claim[k] for k in keys if k in claim}
+        if claim.get("instrument") != req["instrument"]:
+            summary_claim["instrument"] = claim["instrument"]
         summary_claim["refs"] = [{k: ref[k] for k in ("accession", "version", "location")} for ref in claim["refs"]]
         claims.append(summary_claim)
-    return dict(summary, references=[reference], analysis={**report["analysis"], "claims": claims})
+    return dict(summary, references=references, analysis={**report["analysis"], "claims": claims})
+
+
+def review_supply(req, root, company, facts, claims):
+    note = req["opportunityReview"]
+    supply = note["supply"]
+    if (not isinstance(supply,dict) or set(supply)-{"role","counterparty","disclosedBy"}
+            or supply.get("role") not in ("supplier","customer")
+            or not isinstance(supply.get("counterparty"),str) or not supply["counterparty"].strip()):
+        raise ValueError("需明确候选角色和交易对方")
+    issuer = supply.get("disclosedBy",req["instrument"])
+    if not isinstance(issuer,str):
+        raise ValueError("需明确披露方证券")
+    disclosure = company
+    if issuer != req["instrument"]:
+        # 只允许用明确指定的第二份快照核对关系，不继承主请求的同步与补缺。
+        ref = company_ref(req,issuer)
+        if not isinstance(ref.get("version"),str) or not ref["version"].strip():
+            raise ValueError("关系披露方需要固定版本")
+        if "sourceData" in ref and digest(ref["sourceData"]) != ref["version"]:
+            raise ValueError("关系原文版本不一致")
+        try:
+            disclosure = inputs(dict(req,sync=False),root,issuer,"company")
+        except MissingSnapshot:
+            return claims, None
+        facts = filing_sources(disclosure,include_links=True)
+        for index,raw in enumerate(req.get("claims",[])):
+            if raw["id"] == note.get("link") and raw.get("instrument")==issuer:
+                checked = review([raw],facts,req["cutoff"],req.get("asOf"),root=root,instrument=issuer)
+                claims = claims[:index] + checked + claims[index+1:]
+                break
+    return claims, supply_evidence(note,company,disclosure,facts,claims)
 
 
 def operating_report(req, root, sec_context=None):
@@ -122,7 +201,7 @@ def operating_report(req, root, sec_context=None):
     if not isinstance(required,list) or not all(isinstance(k,str) and k.strip() for k in required):
         raise ValueError("必需指标须为名称列表")
     as_of = req.get("asOf")
-    ref = req.get("inputs", {}).get(key, {}).get("company", {})
+    ref = company_ref(req,key)
     if "sourceData" in ref and "version" in ref and digest(ref["sourceData"]) != ref["version"]:
         raise ValueError("临时材料与指定版本不一致")
     report = dict(instrument=key, question=question, cutoff=cutoff, asOf=as_of, gaps=[])
@@ -158,6 +237,10 @@ def operating_report(req, root, sec_context=None):
         method = None
         report["gaps"].append("当时没有可用的方法版本")
     claims = review(req.get("claims", []), facts, cutoff, as_of, root=root, instrument=key)
+    note = req.get("opportunityReview")
+    evidence = None
+    if isinstance(note,dict) and "supply" in note:
+        claims, evidence = review_supply(req,root,company,facts,claims)
     if not claims:
         report["gaps"].append("缺少逐项核对，当前仅提供事实与待核问题")
     for claim in claims:
@@ -171,9 +254,10 @@ def operating_report(req, root, sec_context=None):
         if coverage is not None:
             report["analysis"]["localText"] = coverage
         if "opportunityReview" in req:
-            note = req["opportunityReview"]
-            gaps = check_opportunity(note,report["analysis"])
+            gaps = check_opportunity(note,report["analysis"],evidence=evidence)
             checked = dict(gaps=gaps,phase="partial" if gaps else "complete")
+            if evidence:
+                checked.update(evidence)
             if not gaps:
                 checked.update({k:note[k] for k in ("candidate","driver","link")})
             report["analysis"]["opportunityReview"] = checked
@@ -187,7 +271,7 @@ def operating_report(req, root, sec_context=None):
         report["gaps"].extend(r["changeMissing"] for r in part.get("revisions", []) if "changeMissing" in r)
     if prior:
         try:
-            report["analysis"]["review"] = compare_revision(root, report, req["reviewOf"], prior)
+            report["analysis"]["review"] = compare_revision(root, report, req, prior)
         except MissingSnapshot as error:
             report["gaps"].append(f"无法回放原研究依据，{error}")
     return report

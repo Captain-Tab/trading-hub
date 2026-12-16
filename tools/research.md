@@ -104,6 +104,21 @@ Agent 从通过预检且已读的原表摘录，纳入 company.sourceData 同一
 
 `analysis.opportunityReview` 返回检查结果。缺项、引用错配或反证会使复核为 partial 并阻止保存。complete 仅表示字段及两项引用通过检查。因果关系、替代方案强弱与估值仍需研究者判断。单项经营查询及零候选预览可省略该字段。
 
+#### 供货方向与候选自身经营
+
+研究具体供货关系时，经营请求的 instrument 固定为候选，candidate 填该证券的标识符中代码或快照公司名。给上例的 opportunityReview 增加可选 supply，role 是候选相对 counterparty 的角色，取 supplier 或 customer。以下两种写法都要证明 BETA 向 ALPHA 供货，driver 始终引用 BETA 自己的同窗经营指标。
+
+| 关系由谁披露 | supply | link 指向的原表 |
+|---|---|---|
+| BETA | `{"role":"supplier","counterparty":"ALPHA"}` | BETA 申报中 ALPHA 为 customer |
+| ALPHA | `{"role":"supplier","counterparty":"ALPHA","disclosedBy":"NASDAQ:ALPHA:STOCK:USD"}` | ALPHA 申报中 BETA 为 supplier |
+
+先按各自权限预览两份快照。把双方的原始主张放在同一个 claims 列表，各自写明 instrument、period、唯一编号及自己的 accession、version、location。外部披露方须在 inputs 的对应 company 下显式固定 version，临时摘录另带同版 sourceData，回放仅用当时已存版本。复核只读该版本，不替另一家公司补缺或同步。即使候选已入库，对方使用临时原文时也只归档摘要和引用，不能据此回填历史。名称只按原名或已核证券代码匹配，不猜别名。候选自己披露时 counterparty 须与关系行的名字匹配。纯线索须先回读并绑定明确的 relationships 记录。
+
+成功匹配的关系在复核结果中保留 disclosedBy、role、counterparty、section、period 和原始引用。即使经营缺证也保留已核关系。section 供回读产品与合约有效期，period 为申报期间。仍须逐项核查同一产品、业务有效期及候选实际收益。缺少 supply 的旧请求维持原通用复核语义。
+
+复查带供货核验的旧报告时，按上版候选和披露方分别重读原截止的固定版本。即使本次删去合同主张也要核对旧依据。旧版已入库时只读原快照。旧版为临时材料时，本次须获准重新提供同版原件。当前仍用同版时复用该公司输入的 sourceData，换版时将旧件放入同一 company 下的可选 priorSourceData，当前版本仍用 version 和 sourceData 或库内版本。旧件只用于复核，不随本次 sync 入库。回放不能使用临时依据。旧件缺失或摘要不符时保留可核实的当前事实，报告为 partial，不发布复查版。
+
 #### 本地正文读取范围
 
 仅开启 `readLocalText` 时返回 `analysis.localText`。先看此处的 phase，再解释本地正文为什么没有产生线索。

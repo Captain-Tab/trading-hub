@@ -3,6 +3,7 @@ import json
 from unittest.mock import patch
 
 from research import run
+from research_core import call
 from research_data import execute
 from research_collect.tests.support import Fixtures
 from test_discovery import END, nvda, request
@@ -178,3 +179,192 @@ class Opportunity(Fixtures):
         result = run(req,self.root)["analysis"]
         self.assertEqual(result["claims"][0]["status"],"support")
         self.assertTrue(any("投资" in gap for gap in result["opportunityReview"]["gaps"]))
+
+
+def supply_case(root, *, buyer_filing=False, peer="ALPHA", role=None, section="Power / Q3"):
+    from test_discovery import filing, figures
+
+    def issuer(key, cik):
+        doc = filing(cik, f"{cik:010}-26-000001", "10-Q", "2026-09-30", "2026-11-01T00:00:00Z",
+                     "contract.htm", figures("2026-07-01", revenue=130, grossProfit=18))
+        return dict(request(key, cik, [doc]), discover=True)
+
+    def claim(query, name, location):
+        row = next(r for r in run(query,root)["facts"] if r["location"]==location)
+        ref = {k:row[k] for k in ("accession","version","location")}
+        return dict(id=name,kind="fact",instrument=query["instrument"],period=row["period"],
+                    text=name,refs=[dict(ref,direction="support",reason="逐项核对申报")])
+
+    candidate = issuer("BETA",123)
+    source = issuer("ALPHA",456) if buyer_filing else candidate
+    relation = role or ("supplier" if buyer_filing else "customer")
+    current(source)["relationships"] = [dict(name="BETA" if buyer_filing else peer,
+                                             role=relation,location=section)]
+    link = claim(source,"contract","relationships/0")
+    sales = claim(candidate,"sales","revenue")
+    sales.update(unit="USD",condition=dict(metric="revenue",operator=">",threshold=100000000))
+    supply = dict(role="supplier",counterparty="ALPHA")
+    if buyer_filing:
+        supply["disclosedBy"] = source["instrument"]
+        candidate["inputs"].update(source["inputs"])
+        candidate["inputs"][source["instrument"]]["company"]["version"] = link["refs"][0]["version"]
+    candidate.update(claims=[link,sales],opportunityReview=dict(
+        candidate="BETA",link="contract",driver="sales",supply=supply,transmission="核实电源交付",
+        alternative="自研",pricing="仅调查",counterexample="降价抵消",revisit="下季毛利"))
+    return candidate
+
+
+class SupplyReview(Fixtures):
+    def test_s09_both_issuers(self):
+        for buyer in (False,True):
+            req = supply_case(self.root,buyer_filing=buyer)
+            report = run(req,self.root)
+            checked = report["analysis"]["opportunityReview"]
+            self.assertEqual(checked["phase"],"complete",checked)
+            self.assertEqual(checked["disclosedBy"],req["claims"][0]["instrument"])
+            self.assertEqual(checked["section"],"Power / Q3")
+            self.assertEqual(report["analysis"]["claims"][1]["instrument"],req["instrument"])
+            self.assertEqual(report["phase"],"complete",report["gaps"])
+
+    def test_s09_counterexamples(self):
+        for change in [dict(peer="GAMMA"),dict(buyer_filing=True,role="customer"),
+                       dict(role="investor"),dict(role="partner")]:
+            req = supply_case(self.root,**change)
+            self.assertEqual(run(req,self.root)["analysis"]["opportunityReview"]["phase"],"partial")
+        for section in ["Cooling / Q3","Power / expired in Q1"]:
+            checked = run(supply_case(self.root,section=section),self.root)["analysis"]["opportunityReview"]
+            self.assertEqual(checked["section"],section)
+        req = supply_case(self.root,buyer_filing=True)
+        link,driver = req["claims"]
+        driver.update(instrument=link["instrument"],refs=[dict(link["refs"][0],location="revenue")])
+        result = run(dict(req,save=True),self.root)
+        self.assertEqual([c["status"] for c in result["analysis"]["claims"]],["support","unknown"])
+        self.assertEqual(result["analysis"]["opportunityReview"]["phase"],"partial")
+        self.assertNotIn("path",result)
+
+    def test_s09_boundaries(self):
+        req = supply_case(self.root,buyer_filing=True)
+        source = req["claims"][0]["instrument"]
+        req["inputs"][source]["company"]["sourceData"]["filings"][0]["relationships"][0]["role"]="investor"
+        with self.assertRaises(ValueError):
+            run(req,self.root)
+        req = supply_case(self.root,buyer_filing=True)
+        req["claims"][0]["refs"][0]["direction"]="oppose"
+        self.assertEqual(run(req,self.root)["phase"],"partial")
+        req = supply_case(self.root)
+        req["opportunityReview"]["candidate"]="OTHER"
+        self.assertEqual(run(req,self.root)["phase"],"partial")
+        req = supply_case(self.root)
+        req["opportunityReview"]["supply"]["role"]="customer"
+        self.assertEqual(run(req,self.root)["phase"],"partial")
+        self.assertEqual(run(dict(req,cutoff=current(req)["knownAt"]),self.root)["phase"],"partial")
+
+    def test_secondary_snapshot_scope(self):
+        req = supply_case(self.root,buyer_filing=True)
+        key = req["claims"][0]["instrument"]
+        ref = req["inputs"][key]["company"]
+        original = ref.pop("version")
+        with self.assertRaises(ValueError):
+            run(req,self.root)
+        ref["version"] = original
+        ref.pop("sourceData")
+        self.assertEqual(run(req,self.root)["phase"],"partial")
+        req = supply_case(self.root,buyer_filing=True)
+        result = run(dict(req,save=True),self.root)
+        prior = json.loads((self.root/result["path"]).read_text())
+        self.assertEqual(prior["analysis"]["claims"][0]["instrument"],key)
+        self.assertNotIn("sourceData",str(prior))
+        self.assertFalse((self.root/"data/company.sqlite").exists())
+
+    def test_temporary_peer_under_local_candidate(self):
+        req = supply_case(self.root,buyer_filing=True)
+        req["claims"][0]["refs"][0]["reason"] = "仅限临时读取的原文"
+        result = run(dict(req,sync=True,save=True),self.root)
+        archived = (self.root/result["path"]).read_text()
+        self.assertNotIn("仅限临时读取的原文",archived)
+        peer = req["claims"][0]["instrument"]
+        refs = json.loads(archived)["references"]
+        self.assertEqual([r["digest"] for r in refs],[req["inputs"][peer]["company"]["version"]])
+        self.assertFalse(refs[0]["reusable"])
+        req["inputs"] = {peer:dict(company=dict(version=refs[0]["digest"]))}
+        self.assertEqual(run(req,self.root)["phase"],"partial")
+
+    def test_invalid_peer_input(self):
+        req = supply_case(self.root,buyer_filing=True)
+        peer = req["claims"][0]["instrument"]
+        for bad in (None, [], "bad", dict(company=None), dict(company=[]), dict(company={"version":[1]})):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError,"披露方"):
+                run(dict(req,inputs={**req["inputs"],peer:bad}),self.root)
+
+    def test_review_requires_old_temporary_peer(self):
+        req = supply_case(self.root,buyer_filing=True)
+        peer = req["claims"][0]["instrument"]
+        ref = req["inputs"][peer]["company"]
+        first = run(dict(req,sync=True,save=True),self.root)
+        path = self.root/first["path"]
+        original = path.read_bytes()
+        later = dict(req,reviewOf=path.stem.split("-")[1],cutoff="2026-12-16T00:00:00Z",save=True)
+        sales_only = dict(later,claims=req["claims"][1:])
+        sales_only.pop("opportunityReview")
+        for inputs in ({}, {peer:dict(company={"version":ref["version"]})}):
+            out = run(dict(sales_only,inputs=inputs),self.root)
+            self.assertEqual(out["phase"],"partial")
+            self.assertNotIn("path",out)
+            self.assertEqual(out["analysis"]["claims"][0]["status"],"support")
+            self.assertNotIn("review",out["analysis"])
+        self.assertEqual(run(later,self.root)["phase"],"complete")
+        self.assertEqual(run(dict(sales_only,inputs={},asOf="2099-01-01T00:00:00Z"),self.root)["phase"],"partial")
+        self.assertEqual(path.read_bytes(),original)
+
+    def test_review_requires_temporary_candidate_even_if_peer_is_present(self):
+        req = supply_case(self.root,buyer_filing=True)
+        first = run(dict(req,save=True),self.root)
+        later = dict(req,reviewOf=(self.root/first["path"]).stem.split("-")[1],
+                     cutoff="2026-12-16T00:00:00Z",save=True)
+        self.assertEqual(run(later,self.root)["phase"],"complete")
+        key = req["instrument"]
+        ref = later["inputs"][key]["company"]
+        ref["priorSourceData"] = {}
+        out = run(later,self.root)
+        self.assertEqual(out["phase"],"partial")
+        self.assertTrue(any(key in gap for gap in out["gaps"]))
+        self.assertNotIn("path",out)
+        self.assertFalse((self.root/"data/company.sqlite").exists())
+
+    def test_review_separates_new_disclosure_from_old_temporary_evidence(self):
+        req = supply_case(self.root,buyer_filing=True)
+        first = run(dict(req,sync=True,save=True),self.root)
+        peer = req["claims"][0]["instrument"]
+        old = req["inputs"][peer]["company"]["sourceData"]
+        later = supply_case(self.root,buyer_filing=True,section="Renewal / Power")
+        later.update(reviewOf=(self.root/first["path"]).stem.split("-")[1],
+                     cutoff="2026-12-16T00:00:00Z",save=True)
+        ref = later["inputs"][peer]["company"]
+        for prior in (None,ref["sourceData"],old):
+            ref["priorSourceData"] = prior
+            out = run(later,self.root)
+            self.assertEqual(out["analysis"]["opportunityReview"]["section"],"Renewal / Power")
+            self.assertEqual("path" in out,prior == old)
+        self.assertEqual(out["phase"],"complete")
+        self.assertNotIn("priorSourceData",(self.root/out["path"]).read_text())
+
+    def test_review_pins_stored_peer(self):
+        req = supply_case(self.root,buyer_filing=True)
+        peer = req["claims"][0]["instrument"]
+        ref = req["inputs"][peer]["company"]
+        candidate = run(dict(req,sync=True),self.root)
+        stamp = call("company-data",dict(instrument=peer,cutoff=req["cutoff"],sync=True,
+                     sourceData=ref.pop("sourceData")),self.root)["collectedAt"]
+        req["inputs"][req["instrument"]]["company"] = dict(version=candidate["versions"]["company"])
+        first = run(dict(req,save=True),self.root)
+        later = dict(req,reviewOf=(self.root/first["path"]).stem.split("-")[1],
+                     cutoff="2026-12-16T00:00:00Z",save=True)
+        self.assertEqual(run(later,self.root)["phase"],"complete")
+        # 不在本轮引用对方，单独验证旧申报的取得时间。
+        early = dict(later,asOf=stamp,claims=later["claims"][1:],inputs={})
+        early.pop("opportunityReview")
+        out = run(early,self.root)
+        self.assertEqual(out["phase"],"partial")
+        self.assertTrue(any(peer in gap for gap in out["gaps"]))
+        self.assertNotIn("path",out)
+        self.assertEqual(run(dict(later,asOf="2099-01-01T00:00:00Z"),self.root)["phase"],"complete")

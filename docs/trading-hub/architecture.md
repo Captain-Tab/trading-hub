@@ -60,7 +60,7 @@ trading-hub/
 ├── service/                交易员发现、持仓监控、模拟跟单       已有独立服务
 ├── tools/                  可独立调用的采集、核验与计算工具     已实现
 ├── skills/
-│   ├── research-agent/     通用研究入口与投资决策支持           五期 · 已实现
+│   ├── research-agent/     通用研究、决策支持和关联机会发现     六期 B
 │   ├── research-company/   公司研究                             已实现
 │   ├── research-account/   账号研究                             已实现
 │   ├── research-source/    资料解读与比较                       已实现
@@ -219,7 +219,7 @@ research-agent 选择需要回答的问题和可用 Skill
 
 投资研究按问题需要比较市场预期与实际表现，评估潜在收益和下行风险，并列出乐观、中性、悲观情景及其假设。缺少同时点的预期数据时明确保留缺口。跨对象比较先对齐期间、指标和币种，无法对齐时分列。重复转述不增加证据权重。
 
-追踪关联公司时，`research-company` 从可见申报和本次允许读取的本地资料找线索，`research_analysis` 校验经营主张和申报引用，`research-agent` 回读上下文，比较利润去向、替代方案和反证。未找到名字可以交付零候选。发现名字不会扩大外部查询权限。详见[关联机会复核](2026-12-15-trading-hub-research-decision.md#opportunity)。
+追踪关联公司时，`research-company` 从可见申报和本次允许读取的本地资料找线索，`research_analysis` 校验经营主张和申报引用，`research-agent` 回读上下文，比较利润去向、替代方案和反证。[主动发现](../../skills/research-agent/references/discovery.md)还可从行业、产品和交易对方的原文继续查找，逐段核对方向、时间和候选自身经营。发现名字不会扩大权限。证据不足时可以交付零机会。详见[关联机会复核](2026-12-15-trading-hub-research-decision.md#opportunity)。
 
 例如，MU 已披露的售价改善可以支持当季价格传导。若缺少发言后完整经营期的财报和同期市场预期，盈利持续性与预期差仍需分别验证。Agent 可以给出优先跟踪的指标和改判条件。具体进出场、仓位配置、组合管理与交易执行不在本期范围内。
 
@@ -262,6 +262,7 @@ research-agent 选择需要回答的问题和可用 Skill
 | 四期 B3 | [跨来源主张验证](2026-12-15-trading-hub-research-analysis.md#claims) | 独立研究后核对原始观点。未来预测只接受发言后完整观察期的实际值 |
 | 五期 · 离线验证 | [通用研究 Agent](#research-agent) · [研究取舍与复查](2026-12-15-trading-hub-research-decision.md) · [验收记录](2026-12-15-trading-hub-research-agent-validation.md) | 能按目标整合证据、解释投资逻辑与风险，说明研究倾向或暂缓理由及改判条件 |
 | 六期 A · 经营比较 | [预期差与定价分析](2026-12-15-trading-hub-research-expectations.md) | 首版限 Nasdaq 美元股票单季合并收入，接受可核的具名事前转述。两组公开历史样本已逐例复算，不新增采集渠道 |
+| 六期 B · 主动发现 | [发现流程](../../skills/research-agent/references/discovery.md) · [验证记录](2026-12-16-trading-hub-research-discovery-validation.md) | 在本次授权内多轮调查和反证，分别报告经营、预期、价格和关注度。按需复查，不常驻维护图谱 |
 | 专业扩展 · 预留 | 行业、加密货币、宏观、事件 | 根据独立研究需求逐项启用，事件研究按需扩展 |
 | 后续 | 持续跟踪与反馈 | 新披露触发复查，旧结论和当时依据仍可回看 |
 

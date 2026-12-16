@@ -4,6 +4,41 @@ from .support import Fixtures,DATE
 from .test_adapters import HTML
 
 
+class TemporaryRecovery(Fixtures):
+    def setUp(self):
+        super().setUp()
+        self.endpoint()
+        self.endpoint("other")
+        self.scope=dict(endpointIds=["doc"],category="earnings",required="full")
+        self.urls=[]
+        self.transport=lambda url:self.urls.append(url) or HTML
+
+    def test_free_read_and_local_replay(self):
+        answer=self.run_query(self.scope,mode="full")
+        self.assertEqual(answer["phase"],"complete")
+        item,=answer["result"]["items"]
+        self.assertEqual((item["sourceId"],item["storedAs"],item["replayable"]),("ir","temporary",False))
+        self.assertIn("Fiscal results were announced",item["text"])
+        self.clock=LATER
+        replay=self.run_query(dict(self.scope,asOf=DATE),fetchMode="refresh")
+        self.assertEqual((replay["phase"],replay["result"]["items"],replay["result"]["requests"]),
+                         ("partial",[],0))
+        self.assertEqual(self.urls,["https://example.org/doc"])
+        self.assertEqual(self.call("content","query")["count"],0)
+
+    def test_lost_free_response_has_no_receipt(self):
+        query=dict(resource="collection",scope=self.scope,mode="full",storagePolicy="temporary")
+        preview=self.request(dict(query,action="preview"))
+        self.assertEqual(self.urls,[])
+        operation="lost-doc"
+        # 模拟服务端已处理，但调用方未收到响应，只能用提交时的标识查账。
+        self.request(dict(query,action="commit",manifest=preview["manifest"],operationId=operation))
+        lookup=self.request(dict(resource="collection",action="get",operationId=operation),"not_found")
+        self.assertEqual(lookup["error"]["retry"],"stop")
+        self.assertEqual(self.urls,["https://example.org/doc"])
+        self.assertEqual(self.call("content","query")["count"],0)
+
+
 class Recovery(Fixtures):
     def setUp(self):
         super().setUp()

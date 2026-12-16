@@ -1,8 +1,8 @@
 # Trading Hub 总体架构
 
-> **阅读入口**　2026-12-15。本文说明研究任务与合约服务各自怎样工作、数据由谁维护，以及后续在哪一层增加能力。实现状态按本地仓库核对，未核实线上部署。
+> **阅读入口**　2026-12-16。本文说明研究任务与合约服务各自怎样工作、数据由谁维护，以及后续在哪一层增加能力。实现状态按本地仓库核对，未核实线上部署。
 >
-> **当前进度**　第五期[综合研究入口](../../skills/research-agent/SKILL.md)已通过[离线最终验收](2026-12-15-trading-hub-research-agent-final.md)，正式环境 SEC 自动补取尚未验证。第六期 A 已接入[单季合并收入预期差](2026-12-15-trading-hub-research-expectations.md)，支持具名报道与原始快照的逐例比较。行业、币种、宏观与事件研究仍为预留目录。合约服务尚未接入研究流程。
+> **当前进度**　第五期[综合研究入口](../../skills/research-agent/SKILL.md)已通过[离线最终验收](2026-12-15-trading-hub-research-agent-final.md)，正式环境 SEC 自动补取尚未验证。第六期已接入 A [单季合并收入预期差](2026-12-15-trading-hub-research-expectations.md)、B [主动发现](../../skills/research-agent/references/discovery.md)与 C [研究复盘](../../skills/research-agent/references/review.md)。行业、币种、宏观与事件研究仍为预留目录。合约服务尚未接入研究流程。
 
 [全景](#overview) · [目录与职责](#modules) · [研究入口](#entry) · [数据流](#data-flow) · [判断与决策](#judgment) · [合约服务](#services) · [案例](#case) · [路线与文档](#roadmap)
 
@@ -245,7 +245,7 @@ research-agent 选择需要回答的问题和可用 Skill
 | ④ 组织判断（公司） | 将结论拆为供给受限、涨价、利润兑现三个待核问题 | 每项分别列支持、反例和缺口，避免把一次股价变化当成整条逻辑成立 |
 | ⑤ 提出复查条件 | 指定下一份覆盖发言后完整经营期的报告 | 给出需要补的指标及复查触发条件，保留原判断版本 |
 
-第五期离线案例核对了原帖、经营事实和复查条件。用户发起复查后，按[归档约定](../../skills/research-agent/references/archive.md)核验旧版。服务接入和定时跟踪仍待开发。
+第五期离线案例核对了原帖、经营事实和复查条件。第六期 C 的 [MU 复盘](2026-12-16-trading-hub-research-review-validation.md)把原判断、到期时可见的证据与以后才披露的结果分开。综合研究先独立形成当前判断，再对照相关历史。明确复盘可先读指定旧版。按[归档约定](../../skills/research-agent/references/archive.md)核验权限与版本，默认仅预览。
 
 <a id="roadmap"></a>
 
@@ -263,7 +263,8 @@ research-agent 选择需要回答的问题和可用 Skill
 | 五期 · 离线验证 | [通用研究 Agent](#research-agent) · [研究取舍与复查](2026-12-15-trading-hub-research-decision.md) · [验收记录](2026-12-15-trading-hub-research-agent-validation.md) | 能按目标整合证据、解释投资逻辑与风险，说明研究倾向或暂缓理由及改判条件 |
 | 六期 A · 经营比较 | [预期差与定价分析](2026-12-15-trading-hub-research-expectations.md) | 首版限 Nasdaq 美元股票单季合并收入，接受可核的具名事前转述。两组公开历史样本已逐例复算，不新增采集渠道 |
 | 六期 B · 主动发现 | [发现流程](../../skills/research-agent/references/discovery.md) · [验证记录](2026-12-16-trading-hub-research-discovery-validation.md) | 在本次授权内多轮调查和反证，分别报告经营、预期、价格和关注度。按需复查，不常驻维护图谱 |
+| 六期 C · 研究复盘 | [复盘流程](../../skills/research-agent/references/review.md) · [验证记录](2026-12-16-trading-hub-research-review-validation.md) | 在相关研究中检查到期条件，从结论回查原文，从新增证据反查改判及未变项 |
 | 专业扩展 · 预留 | 行业、加密货币、宏观、事件 | 根据独立研究需求逐项启用，事件研究按需扩展 |
-| 后续 | 持续跟踪与反馈 | 新披露触发复查，旧结论和当时依据仍可回看 |
+| 后续 | 持续跟踪与反馈 | 任务外定时检查与通知尚未接入 |
 
 [服务架构与研究接入](2026-12-15-trading-hub-service.md)可独立推进。各专题中的设计状态按成文时间保留。查看当前能力先读本页，查算法、字段和验证条件再进入对应专题。

@@ -18,6 +18,139 @@ def sample():
     return req
 
 
+class LocalCandidates(Fixtures):
+    def setUp(self):
+        super().setUp()
+        self.source()
+        self.req = dict(request("MU",723125,[]),inputs={},discover=True,readLocalText=True)
+
+    def five_companies(self, tagged, earlier=False):
+        names = ["Atlas Works","Beta Works","Gamma Works","Delta Works","Sky Works"]
+        for i,name in enumerate(names):
+            key = f"firm{i}"
+            data = dict(name=name,type="company")
+            if i == 4:
+                data.update(name="Blue Works",aliases=["SKY Works"])
+            self.call("entity","create",key,data=data)
+            self.post(f"x:{8-i}",text=f"We procure wafers from {name}.",
+                      entityIds=["mu",key] if tagged else ["mu"])
+        if earlier:
+            self.post("x:9",text="Industry news.",entityIds=["mu","firm0"])
+        result = run(self.req,self.root)["analysis"]
+        coverage = result["localText"]
+        self.assertEqual((coverage["read"],coverage["listed"]),(5+earlier,5+earlier))
+        self.assertEqual((coverage["phase"],coverage["limitReached"]),("partial",True))
+        self.assertEqual(result["followUp"]["routesToVerify"],names)
+        self.assertEqual([r.get("id") for r in result["candidates"]],[f"firm{i}" for i in range(5)])
+        for i,row in enumerate(result["candidates"]):
+            entries = [row,*row.get("additionalEvidence",[])]
+            refs = [(r["relation"],r["ref"]["id"]) for r in entries]
+            expected = [("textLead",f"x:{8-i}")]
+            if tagged:
+                expected.append(("coMention",f"x:{8-i}"))
+            if earlier and not i:
+                expected.insert(0,("coMention","x:9"))
+            self.assertEqual(refs,expected)
+            lead = next(e for e in entries if e["relation"]=="textLead")
+            self.assertEqual((lead["name"],lead["ref"]["offset"]),(names[i],len("We procure wafers from ")))
+            self.assertTrue(lead["ref"]["digest"])
+            self.assertTrue(all({"id","version","acquisitionId"} <= e["ref"].keys() for e in entries))
+
+    def test_text_only(self):
+        self.five_companies(False)
+
+    def test_text_and_tags(self):
+        self.five_companies(True)
+
+    def test_tag_before_text(self):
+        self.five_companies(True,earlier=True)
+
+    def test_dotted_name_never_binds_prefix(self):
+        self.call("entity","create","base",data=dict(name="Atlas",type="company"))
+        self.post("x:1",text="We buy from Atlas.com.",entityIds=["mu"])
+        lead, = run(self.req,self.root)["analysis"]["candidates"]
+        self.assertEqual(lead["name"],"Atlas.com")
+        self.assertNotIn("id",lead)
+        self.call("entity","create","web",data=dict(name="Atlas.com",type="company"))
+        self.post("x:2",text="We buy from Atlas.com. We never buy from Atlas.",entityIds=["mu","web"])
+        row, = run(self.req,self.root)["analysis"]["candidates"]
+        self.assertEqual((row["id"],row["name"],row["ref"]["offset"]),("web","Atlas.com",12))
+        self.assertEqual([(e["relation"],e["ref"]["id"]) for e in row["additionalEvidence"]],
+                         [("coMention","x:2"),("textLead","x:1")])
+        self.post("x:3",text="We buy from Atlas.com and Atlas.",entityIds=["mu"])
+        rows = run(self.req,self.root)["analysis"]["candidates"]
+        self.assertEqual([r["id"] for r in rows],["web","base"])
+
+    def test_distinct_positions_share_one_seat(self):
+        self.call("entity","create","vendor",data=dict(name="Atlas",type="company"))
+        text = "We procure wafers from Atlas. We buy memory from Atlas."
+        self.post("x:1",text=text,entityIds=["mu","vendor"])
+        result = run(self.req,self.root)["analysis"]
+        row, = result["candidates"]
+        second, tag = row["additionalEvidence"]
+        self.assertEqual((row["id"],second["id"],tag["id"]),("vendor",)*3)
+        self.assertEqual((row["relation"],second["relation"],tag["relation"]),("textLead","textLead","coMention"))
+        self.assertEqual(row["ref"]["offset"],text.index("Atlas"))
+        self.assertEqual(second["ref"],dict(row["ref"],offset=text.rindex("Atlas")))
+        self.assertEqual(result["followUp"]["routesToVerify"],["Atlas"])
+
+    def test_self_name_is_excluded_only_when_unique(self):
+        self.post("x:1",text="We buy from Micron.",entityIds=["mu"])
+        self.assertFalse(run(self.req,self.root)["analysis"]["candidates"])
+        self.call("entity","create","other",data=dict(name="Micron",type="company"))
+        lead, = run(self.req,self.root)["analysis"]["candidates"]
+        self.assertEqual(lead["name"],"Micron")
+        self.assertNotIn("id",lead)
+        self.post("x:2",text="We buy from Micron and MU.",entityIds=["mu","other"])
+        result = run(self.req,self.root)["analysis"]
+        pending, tag = result["candidates"]
+        self.assertNotIn("id",pending)
+        self.assertEqual((tag["id"],tag["relation"]),("other","coMention"))
+        self.assertEqual(result["followUp"]["routesToVerify"],["Micron"])
+
+    def test_homonyms_and_filing(self):
+        req = dict(nvda(),discover=True,readLocalText=True)
+        current(req)["relationships"] = [dict(name="Partner",role="supplier",location="Note")]
+        self.call("entity","create","nvda",data=dict(name="NVDA",type="company"))
+        filing = run(req,self.root)["analysis"]["candidates"]
+        self.assertEqual(len(filing),1)
+        for i in range(6):
+            key = f"firm{i}"
+            self.call("entity","create",key,data=dict(name="Atlas" if i<2 else key,type="company"))
+            self.post(f"x:{8-i}",entityIds=["nvda",key])
+        result = run(req,self.root)["analysis"]
+        self.assertEqual(result["candidates"][:1],filing)
+        self.assertEqual([c["id"] for c in result["candidates"][1:]],[f"firm{i}" for i in range(5)])
+        scope = result["localText"]
+        self.assertEqual((scope["listed"],scope["read"],scope["limitReached"],scope["phase"]),(6,5,True,"partial"))
+        self.post("x:9",text="We buy from Atlas.",entityIds=["mu"])
+        row, = run(self.req,self.root)["analysis"]["candidates"]
+        self.assertNotIn("id",row)
+
+    def test_last_seat_keeps_evidence_in_same_item(self):
+        self.call("entity","create","amber",data=dict(name="Amber Works",type="company"))
+        self.post("x:1",text="We buy from Atlas, Beta, Gamma, Delta, Amber Works and Lambda.",
+                  entityIds=["mu","amber"])
+        rows = run(self.req,self.root)["analysis"]["candidates"]
+        self.assertEqual([r["name"] for r in rows],["Atlas","Beta","Gamma","Delta","Amber Works"])
+        self.assertEqual(rows[-1]["additionalEvidence"][0]["relation"],"coMention")
+
+    def test_incomplete_lookup_does_not_bind_name(self):
+        self.call("entity","create","atlas",data=dict(name="Atlas",type="company"))
+        self.post("x:1",text="We buy from Atlas.",entityIds=["mu","atlas"])
+
+        def incomplete(query,context):
+            result = execute(query,context=context)
+            if query.get("filters",{}).get("text") == ["atlas"]:
+                return dict(result,count=2)
+            return result
+
+        with patch("supplement.execute",side_effect=incomplete):
+            lead, tag = run(self.req,self.root)["analysis"]["candidates"]
+        self.assertNotIn("id",lead)
+        self.assertEqual((tag["id"],tag["relation"]),("atlas","coMention"))
+
+
 class Opportunity(Fixtures):
     def test_unmapped_issuer_and_negative(self):
         req = sample()
@@ -109,7 +242,8 @@ class Opportunity(Fixtures):
         self.assertEqual((page["phase"],page["read"],page["hasMore"]),("partial",20,True))
         self.post("x:999",text="We buy from Atlas, Beta, Gamma, Delta, Sigma and Lambda.",entityIds=["mu"])
         result = run(req,self.root)["analysis"]
-        self.assertEqual(len(result["candidates"]),5)
+        self.assertEqual([r["name"] for r in result["candidates"]],["Atlas","Beta","Gamma","Delta","Sigma"])
+        self.assertFalse(any("id" in r for r in result["candidates"]))
         limited = result["localText"]
         self.assertEqual((limited["phase"],limited["read"],limited["limitReached"]),("partial",1,True))
 
@@ -120,6 +254,7 @@ class Opportunity(Fixtures):
             "采购":"本期向甲乙科技公司采购。计划从未来集团采购。"}
         a = run(req,self.root)["analysis"]
         self.assertEqual(a["followUp"]["routesToVerify"],["ABC","Bluebird","甲乙科技公司"])
+        self.assertEqual([c["name"] for c in a["candidates"]],["ABC","Bluebird","甲乙科技公司"])
         self.assertTrue(all("section" in c["ref"] for c in a["candidates"]))
 
     def test_invalid_inputs_and_legacy_position(self):

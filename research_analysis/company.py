@@ -33,20 +33,22 @@ def company_method(cutoff, *, growth=None, unit=None, profit_ttm=None, stage="un
 
 
 # 仅定位原文中的名称线索，不推断证券代码、订单或供货份额。
-NAME = re.compile(r"[A-Z][A-Za-z0-9&-]{1,50}(?:[ \t]+[A-Z][A-Za-z0-9&-]{1,50}){0,4}\b")
+# 保留词内点号，避免将企业名的前缀或后缀绑定给另一家公司。
+SENTENCE = re.compile(r"(?:[^.!?;\n。！？；]|(?<=\w)\.(?=\w))+")
+NAME_WORD = r"[A-Z](?:[A-Za-z0-9&-]|\.(?=[A-Za-z0-9])){1,50}"
+NAME = re.compile(rf"{NAME_WORD}(?:[ \t]+{NAME_WORD}){{0,4}}\b(?!\.\w)")
 SEPARATOR = re.compile(r",\s*(?:and\s+|or\s+)?|\s+(?:and|or)\s+")
 PURCHASE = re.compile(r"\b(?:purchas(?:e|ed)|buy|bought|procur(?:e|ed)|sourc(?:e|ed))\b[^.;\n]{0,100}?\bfrom\s+"
                       r"|\b(?:suppliers|vendors) include\s+", re.I)
-HARDWARE = re.compile(r"\b([A-Z][A-Za-z0-9-]{1,50})\s+(?:GPU|CPU|TPU|ASIC)s?\b")
-BRAND = re.compile(r"\b([A-Z]{2,10})\s+[A-Z][a-z][A-Za-z0-9-]+(?=\s*,)")
+HARDWARE = re.compile(rf"(?<!\.)\b({NAME_WORD})\s+(?:GPU|CPU|TPU|ASIC)s?\b")
+BRAND = re.compile(r"(?<!\.)\b([A-Z]{2,10})\s+[A-Z][a-z][A-Za-z0-9-]+(?=\s*,)")
 CN_PURCHASE = re.compile(r"[从向]([\u4e00-\u9fffA-Za-z0-9]{2,32}?(?:公司|集团))采购")
 UNCERTAIN = re.compile(r"\b(?:not|never|no|may|might|could|would|if|formerly|ceased|stopped|without)\b"
                        r"|n['’]t\b|没有|不再|并未|未向|未从|可能|计划|拟向|拟从|停止|假如|如果",re.I)
 
 
-def text_leads(text):
-    seen = set()
-    for sentence in re.finditer(r"[^.!?;\n。！？；]+",text):
+def text_lead_occurrences(text):
+    for sentence in SENTENCE.finditer(text):
         part = sentence.group()
         if UNCERTAIN.search(part):
             continue
@@ -65,9 +67,16 @@ def text_leads(text):
                     break
                 pos = separator.end()
         for pos,name in sorted(names.items()):
-            if name.casefold() not in seen:
-                seen.add(name.casefold())
-                yield name, sentence.start()+pos
+            yield name, sentence.start()+pos
+
+
+def text_leads(text):
+    # 申报段落沿用每个名称的首次定位，本地材料按位置归并。
+    seen = set()
+    for name,pos in text_lead_occurrences(text):
+        if name.casefold() not in seen:
+            seen.add(name.casefold())
+            yield name,pos
 
 
 def investigation(checks, candidates, method):
@@ -81,7 +90,8 @@ def investigation(checks, candidates, method):
         cards = checklist("industry",version=method["version"])["cards"]
         result["chain"] = [card for card in cards if card["id"] == "industry"]
         result["routesToVerify"] = list(dict.fromkeys(
-            c["name"] for c in candidates if c["relation"] in ("technology","alternative","supplier","textLead")))
+            entry["name"] for c in candidates for entry in (c,*c.get("additionalEvidence",[]))
+            if entry["relation"] in ("technology","alternative","supplier","textLead")))
         result["alternative"] = "比较另一供应商、内部自研和不追加采购。核对份额、合同调价、交付和增量毛利。"
         result["counterexample"] = "采购额增长也可能由中间商留利或降价抵消。需求反转时检查替代路线及下游降本。"
     return result

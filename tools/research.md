@@ -91,7 +91,7 @@ Agent 从通过预检且已读的原表摘录，纳入 company.sourceData 同一
 以下均用于 `kind=operating`、`discover=true`。示例为构造材料。
 
 1. 同一申报可附 `"passages":{"Supply note":"We purchase optical modules from Atlas Optics and Northstar Systems."}`，键为实际章节，值为已核原文。保留英文采购、供应商列表、部分设备品牌和中文采购句中的名字，跳过部分否定和假设句。结果是有遗漏和误命中风险的 `textLead`。复查原句、主体与时间后再给关系定性。正文变化需要重新固定版本。临时摘录不传 sync。
-2. 在本次可读范围内，`readLocalText=true` 另查本地资料正文。仅取明确标注目标的截止前资料，锁定 ID、版本、获取 ID 和摘要值。最多查 20 条，每条最多 20000 字符，截断即跳过。正文线索和共同提及合计最多 5 条，asOf 跳过当前映射。未开启时只查共同标注。不会为候选发起外部请求。
+2. 在本次可读范围内，`readLocalText=true` 另查本地资料正文。仅取明确标注目标的截止前资料，锁定 ID、版本、获取 ID 和摘要值。最多查 20 条，每条最多 20000 字符，截断即跳过。正文线索和共同提及合计最多 5 个本地候选，申报线索另计，asOf 跳过当前映射。未开启时只查共同标注。不会为候选发起外部请求。
 3. 复查申报用 `facts` 的 accession、version、location。正文位置为 `passages/章节/字符偏移`，从零计。已有关系的 `ref.location` 保留原表位置，引用改用 `ref.factLocation` 对应的 `relationships/序号`。对核实后的具体关系给出 direction 和 reason。仅有本地提及或投资关系时，不能用来确认业务联系。
 4. 优先研究关联方时，第二轮带 claims 和以下字段。driver 和 link 分别指向有数值条件及单位的经营主张、候选同名同位置的申报关系主张。两项均须为获支持的 fact。其他字段写清传导、最强替代、定价依据或缺口、反例和改判条件。
 
@@ -121,6 +121,12 @@ Agent 从通过预检且已读的原表摘录，纳入 company.sourceData 同一
 
 #### 本地正文读取范围
 
+`analysis.candidates` 中的本地候选按首次出现排序。同一材料先看正文，再看共同提及。可见企业全名或登记别名完整匹配（忽略大小写）且唯一时，正文与共同提及按实体 `id` 合并。同名不同 ID 分开。匹配不唯一、查询不完整或未登记时，按原名忽略大小写保留待核线索，占一个名额。企业身份匹配不能证明业务关系。
+
+词内点号属于名称，例如 `Atlas.com` 不能按 `Atlas` 绑定。名称唯一指向研究主体时排除自身，与其他企业重名时保留待核正文。
+
+首条依据保留 `name / relation / ref / question`，后续依据按发现顺序放入可选的 `additionalEvidence` 列表。按各自的 `ref.id / version / acquisitionId` 取回材料。正文另核 `digest` 和字符偏移 `offset`。同篇本地正文中同名的不同命中位置分别保留，同一原件只计一个来源。调查路线按名称提示，不用于统计企业数。申报段落仍按名称保留首次命中。
+
 仅开启 `readLocalText` 时返回 `analysis.localText`。先看此处的 phase，再解释本地正文为什么没有产生线索。
 
 | 状态 | 判断依据 | 交付说明 |
@@ -130,7 +136,7 @@ Agent 从通过预检且已读的原表摘录，纳入 company.sourceData 同一
 | partial | 有跳过项、达到候选上限、有后续页或资料库返回缺口 | 说明已读数量及未查范围，保留已核实的证据 |
 | blocked | reason 为 historical_replay、issuer_unresolved 或 query_unavailable | 历史回放跳过当前映射、未能确定主体或无法查询 |
 
-listed 仅计本页明确标注目标的资料，read 计完整取得并通过绑定核对的正文。skipped 按 id、version、acquisitionId 标明截断（truncated）、不可读（unavailable）或绑定变化（binding_changed）。limitReached 表示达到 5 条候选即停止提取，hasMore 表示仍有后续页，gaps 保留资料库报告的缺口。本页尚未尝试读取的条数为 `listed - read - len(skipped)`。complete 仅限本次本地查询。该状态随经营报告保存，独立于经营主张核验。
+listed 仅计本页明确标注目标的资料，read 计完整取得并通过绑定核对的正文。skipped 按 id、version、acquisitionId 标明截断（truncated）、不可读（unavailable）或绑定变化（binding_changed）。limitReached 表示已满 5 席，补齐当前材料内已入选主体的依据后不再读下一条，hasMore 表示仍有后续页，gaps 保留资料库报告的缺口。本页尚未尝试读取的条数为 `listed - read - len(skipped)`。complete 仅限本次本地查询。该状态随经营报告保存，独立于经营主张核验。
 
 <a id="claims"></a>
 

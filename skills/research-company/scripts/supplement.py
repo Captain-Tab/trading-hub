@@ -7,9 +7,10 @@ from uuid import uuid4
 
 from research_core import call, instant, symbol, verified, valid_metric_period
 from research_analysis.financial import health
-from research_analysis.company import text_leads
+from research_analysis.company import text_lead_occurrences
 from research_data import AccessContext, execute
 from research_data.contracts import digest, unique
+from research_data.sources import names
 
 LOCAL_READ_CHARS = 20000
 LOCAL_CANDIDATE_LIMIT = 5
@@ -50,7 +51,7 @@ def disclosed_companies(company, facts):
     return candidates
 
 
-def local_leads(item, ctx, cutoff, key, self_names):
+def local_leads(item, ctx, cutoff, key):
     binding = {k:item[k] for k in ("id","version","acquisitionId")}
     full = execute(dict(resource="content",action="get",mode="full",cutoff=cutoff,
                         maxChars=LOCAL_READ_CHARS,**binding),context=ctx)
@@ -61,9 +62,33 @@ def local_leads(item, ctx, cutoff, key, self_names):
     if full.get("truncated"):
         return (), dict(binding,reason="truncated")
     ref = dict(binding,resource="content",published=item["published"],digest=item["sha256"])
-    leads = (dict(name=name,relation="textLead",ref=dict(ref,offset=pos),question=TEXT_QUESTION)
-             for name,pos in text_leads(full["text"]) if name.casefold() not in self_names)
+    leads = [dict(name=name,relation="textLead",ref=dict(ref,offset=pos),question=TEXT_QUESTION)
+             for name,pos in text_lead_occurrences(full["text"])]
     return leads, None
+
+
+def company_ids(leads, ctx):
+    terms = {lead["name"].casefold() for lead in leads}
+    if not terms:
+        return {}
+    result = execute(dict(resource="entity",action="query",filters=dict(text=sorted(terms))),context=ctx)
+    # 部分结果不能证明同名企业唯一。
+    if result.get("phase") != "complete" or result.get("count") != len(result.get("items",[])):
+        return {}
+    matches = {}
+    for entity in result["items"]:
+        if entity["type"] == "company":
+            for term in terms & names(entity):
+                matches.setdefault(term,[]).append(entity["id"])
+    return {term:ids[0] for term,ids in matches.items() if len(ids)==1}
+
+
+def add_candidate(candidates, lead):
+    identity = lead.get("id") or ("text",lead["name"].casefold())
+    if identity in candidates:
+        candidates[identity].setdefault("additionalEvidence",[]).append(lead)
+    elif len(candidates) < LOCAL_CANDIDATE_LIMIT:
+        candidates[identity] = lead
 
 
 def related_companies(req, root):
@@ -83,7 +108,6 @@ def related_companies(req, root):
         issuer = execute(dict(resource="entity",action="get",id=key),context=ctx)
         if issuer.get("type") != "company":
             return blocked("issuer_unresolved")
-        self_names = {v.casefold() for v in [symbol(req["instrument"]),issuer["name"],*issuer.get("aliases",[])]}
     cutoff = instant(req["cutoff"]).isoformat().replace("+00:00","Z")
     found = execute(dict(resource="content", action="query", filters=dict(entityId=key),
                          cutoff=cutoff,mode="brief",limit=LOCAL_ITEM_LIMIT), context=ctx)
@@ -96,26 +120,26 @@ def related_companies(req, root):
         if len(candidates) == LOCAL_CANDIDATE_LIMIT:
             break
         if read_text:
-            leads, issue = local_leads(item,ctx,cutoff,key,self_names)
+            leads, issue = local_leads(item,ctx,cutoff,key)
             if issue:
                 skipped.append(issue)
             else:
                 read += 1
+            resolved = company_ids(leads,ctx)
             for lead in leads:
-                candidates.setdefault(("text",lead["name"].casefold()),lead)
-                if len(candidates) == LOCAL_CANDIDATE_LIMIT:
-                    break
+                identity = resolved.get(lead["name"].casefold())
+                if identity != key:
+                    add_candidate(candidates,dict(lead,id=identity) if identity else lead)
+        # 满额后只补齐当前材料中已选企业的依据。
         for other in item["entityIds"]:
-            if len(candidates) == LOCAL_CANDIDATE_LIMIT:
-                break
-            if other == key or other in candidates:
+            if other == key or (len(candidates) == LOCAL_CANDIDATE_LIMIT and other not in candidates):
                 continue
             entity = execute(dict(resource="entity",action="get",id=other),context=ctx)
             if entity.get("type") != "company":
                 continue
             ref = {k:item[k] for k in ("id","version","acquisitionId","published")}
-            candidates[other] = dict(id=other,name=entity["name"],ref=ref,relation="coMention",
-                                     question="是否竞争同一笔预算？核实份额、利润留存和相对定价")
+            add_candidate(candidates,dict(id=other,name=entity["name"],ref=ref,relation="coMention",
+                                          question="是否竞争同一笔预算？核实份额、利润留存和相对定价"))
     coverage = None
     if read_text:
         # 局部读取缺口单独交付，避免覆盖已完成的经营主张。

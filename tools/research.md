@@ -156,3 +156,34 @@ fact 也能使用 condition。比较符允许 >、>=、<、<=、==、!=，阈值
 ```
 
 同一获取记录须包含与 CIK 对应的 Company Facts 和 Submissions 两份完整 JSON。地址、摘要或身份不符直接失败，不联网重试。输出继续交给原有公司工具，另行授权同步。
+
+<a id="expectations"></a>
+### 单季合并收入预期差
+
+在经营入口显式提供 `expectations`。以下缺证示例返回 unknown。可执行的完整请求见[历史摘录与构造反例](../skills/research-company/tests/test_expectations.py)的 historical 和 request。
+
+```json
+{"kind":"operating","instrument":"NASDAQ:NVDA:STOCK:USD","question":"本季合并收入与事前预期相差多少？","cutoff":"2025-02-28T00:00:00Z",
+ "expectations":{"target":{"instrument":"NASDAQ:NVDA:STOCK:USD","year":2025,"quarter":4,"start":"2024-10-28","end":"2025-01-26","scope":"consolidated","currency":"USD","metric":"revenue"},"events":[],"consensus":[]}}
+```
+
+- 目标限定 Nasdaq 美元股票，季度起止均包含。先按发行人财历核季度，特殊 16 周实绩必须有独立单季表列和 weeks=16。不要把年度值、累计值或净销售额当作合并收入。
+- events 填实绩列表，kind 为 preliminary、actual 或 restated。初值缺失时传 missingEarlier=true。仅核过指定新闻稿时，event 传该次原始版本号，输出 coverage=specified。已查过更早披露才能按最早可核版本交付，并在解读注明检索范围。consensus 按独立提供方分列，指定 provider、version 时不回退。
+- 临时证据为 `{"record":记录,"digest":research_core.digest(记录)}`。记录含 target、kind、publisher、uri、location、excerpt（含原数的必要片段）、version、published、value 与 unit。value 使用十进制字符串，unit 取 USD、thousand、million 或 billion。可补 timeSource、revised、sampledAt、acquired。时间用带偏移的 ISO 时间，只有日期时另给 offset（Z 或 ±HH:MM），按整天的最晚可能时间判断。共识另填 provider 和 grade（snapshot 原始快照，reported 具名转述）。缺少 sampledAt 或其值为 null 时，共识引用在 refs 和 history 中以 `samplingStatus="unknown"` 明示，不用报道时间代替采样时间。sampledAt 只有日期时同样使用 offset，须能证明整天不晚于该版本的最早可见时刻。摘要只校验输入一致性。研究者负责核验原表定位、独立性、指标和引用链。
+- 资料库证据传 `{"ref":{"id":"…","version":1,"acquisitionId":"…","sha256":"…"}}`，读取当时冻结的完整 JSON 记录。asOf 禁止注入当前摘录或套用最新映射。不能从纯文字旧件恢复当时的结构化绑定时列明缺口。原件访问、外取、同步与报告保存各自授权。
+- 预览见 analysis.expectations。actual、revisions 和 comparisons 分列。compared 给原值、百万美元金额和带符号差额，ratio 为比例，展示时乘 100。incomparable 表明已知错配，unknown 列出缺口。未请求的定价不阻塞经营比较。原主张、财报和必需项的缺口仍阻止报告保存。
+
+同一请求可另传 guidance 与 forecast 列表，证据格式相同，kind 用对应类别。省略的类别不要求补齐。明确传空列表表示用户要求该项但缺证。
+
+- guidance 仅采用与实绩发布方一致的记录。混入第三方时逐条排除，保留公司的有效指引及撤回。点值用 value，百分比区间用 value 和 tolerance（2 表示上下 2%），直接区间用 low、high，撤回用 withdrawn=true。保留原版和最后一版。区间的 difference 相对中点，boundaryDifference 表示高于上限或低于下限的带符号距离，区间内为零。
+- forecast 以 observation 固定观察编号，condition 保存原始条件，frozenAt 固定事前版本。研究者核对证据后才可标明 met=true。改阈值或改期另立编号，无法确认条件时列为未知。逐个 observation 判断，某一编号只有晚到版本时单列不可比，保留其他有效结果，报告仅预览。同一编号已有合格版本时，排除晚到记录不影响该项。实际示例见 test_e06 和 test_e13。
+
+固定公司快照的实绩也可在 events 传 `{"companyVersion":"快照摘要","accession":"申报编号"}`，只取目标起止日一致的单季实绩。10-Q/A 只能提供修订依据。申报时间不代表最早新闻稿时间。明确指定该申报时 event 填申报编号。
+
+**版本核对**　提供方和发布方名称比较时忽略大小写及首尾空白，引用保留原名。不自动合并别名。初报网页改写时，保留初次发布时间及修订时间。找不到初版就暂停首次偏差和定价，找回后按原时点计算。后续重述无法换算时在对应 revisions 项标明 changeMissing，保留原偏差，整份报告仅预览。默认选版前排除缺原值、量级不明或不独立的共识，明确指定版本时不回退。指引按版本合并，等值保留各处引用，同版数值或撤回状态冲突时该版未知。
+
+**复查**　reviewOf 需覆盖原比较类别、共识提供方及预测编号。先按原截止、本次 asOf 和当前权限重读已存原件，核对摘要后与本次材料去重，一起确定首次披露和各项基准。临时依据须重新提交原记录及摘要，不能用于回放。共识旧版可在 history 中核对。原观察编号绑定冻结记录，修改条件或数值时保留原记录并另加新编号。缺证时仍可查看独立结果，不能发布复查版。
+
+**事前定价**　在公司脚本路径下单独调用 `expectations.pricing_requirements(req, inputs, root)`。req 是原经营请求，复查保留 reviewOf，与经营比较共用首次披露时点。原披露无法核验时暂停定价。sharesAt 仅有日期时在 inputs 提供 offset，整天须严格早于事件。inputs 包含同一个 target、假设可见时间 published、假设出处 assumptionSource、股本日期 sharesAt、股本出处 sharesSource，以及原 valuation 三情景请求（含 referencePrice）。金额与股数保持相同量级。回放仅传指向已冻结定价输入的 ref。调用按最早可能披露时刻限制报价及全部假设，返回原有估值期间与各情景隐含要求，或 missing。测试见 test_e14。
+
+输入、估值、报价或任一情景显式附带 instrument 时，必须与外层证券一致。原有未附带该字段的报价和情景继续沿用 target。

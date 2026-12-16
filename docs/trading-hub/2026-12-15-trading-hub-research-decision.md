@@ -6,7 +6,7 @@
 
 ## 1. Agent 在哪两个时点参与
 
-关于实际披露与事前共识的时间边界及公开样本，见[第六期 A 需求分析](2026-12-15-trading-hub-research-expectations.md)。该草案未改变现有预测比较和估值工具的语义。
+关于实际披露与事前共识的时间边界及公开样本，见[第六期 A 需求分析](2026-12-15-trading-hub-research-expectations.md)。第六期 A 保留现有预测比较和估值工具的语义。经营实绩对比事前共识无需行情，评价价格隐含要求另核报价与估值假设。
 
 研究开始时，由 Agent 将问题拆成必要任务。研究结束时，由 Agent 按 Skill 比较结果、解释取舍。单项事实查询可以直接由 Skill 完成。
 
@@ -79,7 +79,7 @@
 
 ## 从经营信号到研究取舍
 
-对基本面驱动的交易，先写清持有假设对应的观察期限、市场价格隐含的增长或利润要求，以及何时可能出现分歧收敛的证据。只有共识、价格、期间和单位可比时才量化预期差。用相同假设比较基准、最强替代机会和等待。若盈利上修也不足以覆盖估值压缩，经营看好仍可暂缓。参照 [CFA Institute 的估值流程](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/equity-valuation-applications-and-processes)。
+对基本面驱动的交易，先写清持有假设对应的观察期限、市场价格隐含的增长或利润要求，以及何时可能出现分歧收敛的证据。量化实绩与共识之差须对齐事前版本、期间、指标与单位。判断差异是否已反映在价格中，还须核对当时可见的价格和可比估值假设。用相同假设比较基准、最强替代机会和等待。若盈利上修也不足以覆盖估值压缩，经营看好仍可暂缓。参照 [CFA Institute 的估值流程](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/equity-valuation-applications-and-processes)。
 
 [公司入口](../../tools/research.md#discovery) 提供三类观察。第一类是确认数据是否足以判断。第二类是检验利润是否转成现金，解释口径、基数和一次性项目。第三类是追踪谁获得增量利润，是否有更直接、替代成本更高的受益方。候选、验证结果和定价判断分别交付。
 

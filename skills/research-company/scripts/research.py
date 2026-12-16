@@ -1,7 +1,6 @@
 """独立公司快照与历史对照使用不同输入，默认只预览。"""
 import json
 import os
-import re
 import sqlite3
 import subprocess
 import sys
@@ -15,26 +14,13 @@ from research_core import ROOT, MissingSnapshot, call, cli, digest, encode, inst
 sys.path.insert(0, str(ROOT))
 from supplement import disclosed_companies, related_companies, supplement
 from judgment import assess, consensus_record
+import expectations
+from report_archive import archive_path, load_prior
 from research_analysis.company import check_opportunity, company_method, filing_sources, investigation
 from research_analysis.financial import health
 from research_knowledge import MethodUnavailable
 from research_analysis.evidence import visible_sources
 from research_analysis.library import review, resolve_origin
-
-
-def archive_path(root, key, kind, version, create=False):
-    symbol(key)
-    folder = root
-    for part in ("study","company",key.replace(":","-")):
-        folder = folder/part
-        if folder.is_symlink():
-            raise ValueError("档案目录不可信")
-        if create:
-            folder.mkdir(exist_ok=True,mode=0o700)
-    path = folder/f"{kind}-{version}.json"
-    if path.is_symlink():
-        raise ValueError("版本路径无效")
-    return path
 
 
 def publish(root, key, kind, report):
@@ -63,15 +49,14 @@ def inputs(req,root,key,store):
     return call(store+"-data",options,root)
 
 
-def compare_revision(root, report, version):
-    if not re.fullmatch("[0-9a-f]{64}", version):
-        raise ValueError("原研究版本无效")
-    path = archive_path(root, report["instrument"], "operating", version)
-    prior = json.loads(path.read_bytes())
-    if digest(prior) != version or prior["instrument"] != report["instrument"]:
-        raise ValueError("原研究版本不匹配")
-    if prior["question"] != report["question"] or instant(prior["cutoff"]) >= instant(report["cutoff"]):
-        raise ValueError("复查须使用原问题和更晚的研究时点")
+def compare_revision(root, report, version, prior):
+    previous = prior["analysis"].get("expectations")
+    if previous:
+        current_part = report["analysis"].get("expectations")
+        if not current_part or current_part.get("target") != previous["target"]:
+            raise MissingSnapshot("须重核原预期目标")
+        if not expectations.comparison_keys(previous) <= expectations.comparison_keys(current_part):
+            raise MissingSnapshot("须重核原比较项目和原始版本，临时依据需重新提供")
     if report["asOf"]:
         if "references" in prior:
             raise MissingSnapshot("临时资料摘要不可用于系统回放")
@@ -92,12 +77,21 @@ def compare_revision(root, report, version):
                for key in sorted(old.keys() | new.keys()) if old.get(key) != new.get(key)]
     old_alerts = set((prior["analysis"].get("health") or {}).get("alerts",{}))
     alerts = set((report["analysis"].get("health") or {}).get("alerts",{}))
-    return dict(previous=version, changes=changes, newAlerts=sorted(alerts-old_alerts),
-                noLongerFlagged=sorted(old_alerts-alerts),
-                addedFilings=sorted(set(report["filings"]) - set(prior["filings"])))
+    revision = dict(previous=version, changes=changes, newAlerts=sorted(alerts-old_alerts),
+                    noLongerFlagged=sorted(old_alerts-alerts),
+                    addedFilings=sorted(set(report["filings"]) - set(prior["filings"])))
+    if previous:
+        revision["expectationsChanged"] = (
+            expectations.comparison_digest(previous) != expectations.comparison_digest(current_part)
+        )
+    return revision
 
 
 def operating_archive(req, report):
+    if "expectations" in report["analysis"]:
+        if report["gaps"]:
+            raise ValueError("预期比较有缺口，仅预览")
+        report = dict(report, expectationsVerifiedAt=datetime.now(timezone.utc).isoformat())
     source = req.get("inputs", {}).get(req["instrument"], {}).get("company", {}).get("sourceData")
     if not source or req.get("sync") is True:
         return report
@@ -105,6 +99,8 @@ def operating_archive(req, report):
     reference = dict(uris=links, digest=report["versions"]["company"], reusable=False,
                      verifiedAt=datetime.now(timezone.utc).isoformat())
     summary = {k: report[k] for k in ("instrument", "question", "cutoff", "asOf", "versions", "filings", "metrics")}
+    if "expectationsVerifiedAt" in report:
+        summary["expectationsVerifiedAt"] = report["expectationsVerifiedAt"]
     claims = []
     for claim in report["analysis"]["claims"]:
         keys = ("id", "status", "origin", "condition", "kind", "period", "unit")
@@ -118,6 +114,8 @@ def operating_report(req, root, sec_context=None):
     key, cutoff, question = req["instrument"], req["cutoff"], req["question"]
     if not isinstance(question, str) or not question.strip():
         raise ValueError("需要经营问题")
+    if "expectations" in req and not (key.startswith("NASDAQ:") and key.endswith(":STOCK:USD")):
+        raise ValueError("预期比较仅支持 Nasdaq 美元股票")
     if "valuation" in req or "method" in req:
         raise ValueError("估值或显式评级请使用完整报告")
     required = req.get("requiredMetrics", [])
@@ -180,9 +178,16 @@ def operating_report(req, root, sec_context=None):
                 checked.update({k:note[k] for k in ("candidate","driver","link")})
             report["analysis"]["opportunityReview"] = checked
             report["gaps"].extend("机会复核："+gap for gap in gaps)
-    if "reviewOf" in req:
+    prior = load_prior(root, report, req["reviewOf"]) if "reviewOf" in req else None
+    if "expectations" in req:
+        part = expectations.compare(req, root, prior)
+        report["analysis"]["expectations"] = part
+        report["gaps"].extend(item["kind"] + " " + item["reason"]
+                              for item in part["comparisons"] if item["status"] != "compared")
+        report["gaps"].extend(r["changeMissing"] for r in part.get("revisions", []) if "changeMissing" in r)
+    if prior:
         try:
-            report["analysis"]["review"] = compare_revision(root, report, req["reviewOf"])
+            report["analysis"]["review"] = compare_revision(root, report, req["reviewOf"], prior)
         except MissingSnapshot as error:
             report["gaps"].append(f"无法回放原研究依据，{error}")
     return report
@@ -299,6 +304,8 @@ def run(request,root=ROOT,*,sec_context=None):
     if ("opportunityReview" in request or "readLocalText" in request) and (
             kind != "operating" or request.get("discover") is not True):
         raise ValueError("正文查找与机会复核需要经营研究 discover=true")
+    if "expectations" in request and kind != "operating":
+        raise ValueError("预期比较只适用于经营查询")
     if kind == "operating":
         report = operating_report(request, root, sec_context)
         if request.get("save") is True and not report["gaps"]:

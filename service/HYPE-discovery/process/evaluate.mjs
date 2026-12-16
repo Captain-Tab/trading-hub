@@ -5,8 +5,9 @@
 // 仓位周期：按 coin 跟踪持仓（startPosition+sz±），持仓归 0 = 一笔交易完成。
 // 局限：userFills 2000/次上限 → 活跃账号近期画像（capped 标记，见 docs/api-confidence/hype.md §六）。
 import { fetchUserFills, fetchUserFunding } from "../api/index.mjs";
+import { aggregateTrades, deriveTradeMetrics } from "../../lib/trading/index.mjs";
 
-const MS_PER_DAY = 86_400_000;
+export { aggregateTrades };
 
 // 默认门槛（交易级；阈值基于 dry-run 20 样本分布初定，待更大样本校准）
 const DEFAULTS = {
@@ -18,76 +19,6 @@ const DEFAULTS = {
   minProfitFactor: 1.5,  // 沿用 sodex balanced
   minRecoveryFactor: 1.0,
 };
-
-function pct(arr, p) {
-  if (!arr.length) return 0;
-  const s = [...arr].sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor(p * s.length))];
-}
-
-// 按 coin 重建仓位周期：持仓从 startPosition 出发，逐 fill 累加方向量，归 0 即一笔交易完成。
-// 每笔交易 = { pnl: 周期净额(Σ closedPnl − Σ fee，fee 为正成本), notional: 名义累加, fills: 拆单数, openMs/closeMs }
-export function aggregateTrades(fills) {
-  const sorted = [...fills].sort((a, b) => Number(a.time) - Number(b.time));
-  const open = {}; // coin -> 累计中的周期
-  const trades = [];
-  for (const f of sorted) {
-    const coin = f.coin;
-    const sz = Number(f.sz);
-    const px = Number(f.px);
-    const signed = f.side === "B" ? sz : -sz; // B=buy(+) / A=sell(-)
-    const startPos = Number(f.startPosition);
-    const endPos = startPos + signed;
-    if (!open[coin]) open[coin] = { coin, pnl: 0, notional: 0, fills: 0, openMs: Number(f.time) };
-    const cur = open[coin];
-    cur.pnl += Number(f.closedPnl ?? 0) - Number(f.fee ?? 0); // 净额：已实现盈亏减手续费（fee 为正成本）
-    cur.notional += Math.abs(sz * px);
-    cur.fills += 1;
-    cur.closeMs = Number(f.time);
-    if (Math.abs(endPos) < 1e-9) { trades.push(cur); delete open[coin]; } // 持仓归 0 → 周期结束
-  }
-  return trades; // 未平仓周期（open 里残留）= 当前活跃仓位，不计入（未结束）
-}
-
-// 从交易级序列算画像
-function deriveTradeMetrics(fills) {
-  const nFills = fills.length;
-  const capped = nFills >= 2000;
-  const times = fills.map((f) => Number(f.time)).filter(Number.isFinite).sort((a, b) => a - b);
-  const spanDays = times.length >= 2 ? (times[times.length - 1] - times[0]) / MS_PER_DAY : 0;
-
-  const trades = aggregateTrades(fills);
-  const nTrades = trades.length;
-  const tradesPerDay = spanDays > 0 ? nTrades / spanDays : nTrades; // 交易级开平频率（HFT 判据）
-
-  // 按时间排序的交易盈亏 → PF/胜率/回撤
-  const ordered = [...trades].sort((a, b) => a.closeMs - b.closeMs);
-  let wins = 0, sumProfit = 0, sumLossAbs = 0, maxWin = 0, maxLoss = 0, cum = 0, peak = 0, maxDD = 0;
-  for (const t of ordered) {
-    if (t.pnl > 0) { wins += 1; sumProfit += t.pnl; if (t.pnl > maxWin) maxWin = t.pnl; }
-    else if (t.pnl < 0) { const l = Math.abs(t.pnl); sumLossAbs += l; if (l > maxLoss) maxLoss = l; }
-    cum += t.pnl;
-    if (cum > peak) peak = cum;
-    if (peak - cum > maxDD) maxDD = peak - cum;
-  }
-  const winRate = nTrades > 0 ? wins / nTrades : 0;
-  const profitFactor = sumLossAbs > 0 ? sumProfit / sumLossAbs : (sumProfit > 0 ? Infinity : 0);
-  const netProfit = sumProfit - sumLossAbs;
-  const recoveryFactor = maxDD > 0 ? netProfit / maxDD : (netProfit > 0 ? Infinity : 0);
-
-  // 下注规模（交易级名义，非 fill 级）+ 中位单笔交易净利
-  const notionals = trades.map((t) => t.notional).filter((x) => x > 0);
-  const medNotional = pct(notionals, 0.5);
-  const maxNotional = notionals.length ? Math.max(...notionals) : 0;
-  const tradePnls = trades.map((t) => t.pnl);
-  const medTradePnl = pct(tradePnls.filter((x) => x > 0), 0.5); // 中位盈利交易净利
-
-  return {
-    nFills, capped, nTrades, tradesPerDay, winRate, profitFactor, netProfit, maxDD, recoveryFactor,
-    maxWin, maxLoss, medNotional, maxNotional, medTradePnl, activeDays: Math.round(spanDays),
-    trades, // 逐笔交易（含 coin/pnl/closeMs），供 ⑥ observing 取「近期精彩」；output 序列化前剔除
-  };
-}
 
 /**
  * 深度画像 + 硬门槛。盈亏/频率/单笔全部在「交易级」（聚合 fill 后）算。

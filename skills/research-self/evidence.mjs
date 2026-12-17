@@ -1,6 +1,7 @@
 import { collect, prepareBatch, readWindow, saveBatch } from "../../service/lib/trading-data/index.mjs";
 import { authorize, digest, marketKey, permitted, requireValue } from "../../service/lib/trading-data/records.mjs";
 import { owns } from "./accounts.mjs";
+import { syncSelected } from "./sync.mjs";
 import { replay } from "../../service/lib/trading-analysis/replay.mjs";
 import { blocked, preview } from "./archive.mjs";
 
@@ -124,6 +125,22 @@ export async function load(ctx,{sources=[],save=false,network=false}={}) {
   } catch (e) {
     return {...blocked(e.code ? "unavailable" : e.message),writes};
   }
+}
+
+// 仅用于明确请求最新证据的研究。历史重放继续使用固定 asOf 的 load。
+export async function loadLatest(ctx) {
+  try {
+    const scope=ownerScope(ctx);
+    const clock=()=>ctx.now?.() ?? Date.now();
+    requireValue(scope.T<=clock(),"future_window");
+    const sync=await syncSelected(ctx,{ifNeeded:true});
+    if (!sync.ok) return {...blocked(sync.reason ?? "sync_failed"),sync};
+    authorize(scope,ctx,"read");
+    requireValue(owns(ctx,scope.account),"restricted");
+    const current={...ctx,scope:{...scope,asOf:clock()+1}};
+    const result=await load(current);
+    return {...result,sync};
+  } catch(e) { return blocked(e.code ? "unavailable" : e.message); }
 }
 
 export function select(value,{caseKey,market,direction:side}={}) {

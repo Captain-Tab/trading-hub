@@ -5,6 +5,7 @@ import { readWindow, saveBatch } from "./store.mjs";
 export { readWindow, saveBatch, prepareBatch };
 const PAGE_CAP = 2000;
 const MAX_PAGES = 32;
+const OVERLAP_MS = 24 * 60 * 60 * 1000;
 
 function requestFor(scope, kind, mode, startTime) {
   const user = scope.account.address;
@@ -74,7 +75,9 @@ function pageBoundary(batch, cursor) {
 // 只接受本次显式允许的完整响应类型。近期、快照和未经证实的分页均不证明全史覆盖。
 export async function collect(input, ctx, { save = false, extra: initial = [], canContinue = () => true } = {}) {
   const scope = authorize(input, ctx, "read");
-  const local = readWindow(scope, ctx, { extra: initial });
+  const savedKeys = save && ctx.network?.incremental === true
+    ? new Map(scope.kinds.map(kind => [kind, new Set()])) : undefined;
+  const local = readWindow(scope, ctx, { extra: initial, savedKeys });
   const extra = [...initial], gaps = [], writes = [];
   if (save) authorize(scope, ctx, "save");
   if (!ctx.network) return { ...local, writes };
@@ -91,8 +94,19 @@ export async function collect(input, ctx, { save = false, extra: initial = [], c
     const mode = ctx.network[kind];
     const { sources, complete } = local.coverage[kind];
     if (complete || !mode) continue;
-    const stream = digest([scope.account, scope.markets, scope.start, scope.T, kind, mode]);
-    let cursor = Math.max(scope.start, ...sources.filter(s => s.cursor?.stream === stream).map(s => s.cursor.next));
+    // 手动同步跨截止时间续取。普通研究仍只恢复完全相同的查询窗口。
+    const incremental = ctx.network.incremental === true && mode === "history" && save;
+    const backfill = incremental && ctx.network.from > 0;
+    const windowKey = backfill ? ["from",ctx.network.from] : incremental ? "sync" : scope.T;
+    const stream = digest([scope.account, scope.markets, scope.start, windowKey, kind, mode]);
+    const previous = sources.filter(s => s.cursor?.stream === stream && s.T <= scope.T)
+      .sort((a,b) => b.cursor.next - a.cursor.next || b.observedAt - a.observedAt)[0]?.cursor;
+    let cursor = Math.max(scope.start, previous?.next ?? scope.start);
+    const known = incremental ? savedKeys.get(kind) : null;
+    if (incremental) {
+      const from = ctx.network.from ?? cursor - OVERLAP_MS;
+      cursor = Math.max(scope.start, from);
+    }
     try {
       for (let page = 0; page < MAX_PAGES; page++) {
         const body = requestFor(scope, kind, mode, cursor);
@@ -105,7 +119,10 @@ export async function collect(input, ctx, { save = false, extra: initial = [], c
         requireValue(Array.isArray(rows), "invalid_response");
         if (kind === "fills" && rows.length && page === 0 && ctx.network.metadata === true) {
           try { units = await marketUnits(fetchText); }
-          catch { gaps.push("fills:metadata_unavailable"); }
+          catch {
+            gaps.push("fills:metadata_unavailable");
+            if (incremental) break;
+          }
         }
         const observedAt = snapshotTime ?? ctx.now?.() ?? Date.now();
         const batch = prepareBatch(scope, kind, raw, { observedAt, source: body.type, settlement: ctx.settlement, units,
@@ -116,14 +133,22 @@ export async function collect(input, ctx, { save = false, extra: initial = [], c
         const more = !blocked && next > cursor;
         batch.cursor = { stream, next: more ? next : cursor };
         if (!canContinue()) return stopped;
-        if (save) {
+        if (incremental) {
+          if (blocked) { gaps.push(kind + ":page_gap"); break; }
+        }
+        // 回查整页时按归一化事件去重，包含同毫秒资金费的出现序号。
+        const keys = known && batch.records.map(r => digest([r.value, r.eventRef]));
+        const unchanged = known && keys.every(k => known.has(k));
+        if (save && !unchanged) {
           const result = saveBatch(batch, digest(batch), ctx);
           writes.push(result);
           requireValue(result.phase === "committed", "receipt_unknown");
-        } else extra.push(batch);
+          if (known) for (const key of keys) known.add(key);
+        } else if (!save) extra.push(batch);
         if (!more) {
           if (mode === "recent") gaps.push(kind + (rows.length >= PAGE_CAP ? ":truncated" : ":recent"));
-          if (history) gaps.push(kind + (blocked ? ":page_gap" : rows.length ? ":stalled" : ":end_unverified"));
+          const stalled = rows.length && (!incremental || rows.length >= PAGE_CAP);
+          if (history) gaps.push(kind + (blocked ? ":page_gap" : stalled ? ":stalled" : ":end_unverified"));
           break;
         }
         cursor = next;

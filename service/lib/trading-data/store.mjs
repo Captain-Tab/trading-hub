@@ -160,7 +160,11 @@ function projectEntries(out, entries, included) {
     byTime.set(key, group);
   }
   for (const group of byTime.values()) {
-    const ambiguous = group.length > 1 && group.some(e => e.value.tid == null && e.value.eventId == null && !e.evidence[0].eventRef)
+    // 同一时间同一合约的匿名资金费，只有同页共现才能证明是不同事件。
+    const changedFunding = group.length > 1 && group.every(e => e.kind === "funding" &&
+      e.value.eventId == null && e.evidence.some(v => v.eventRef?.startsWith("userFunding/"))) &&
+      !group[0].evidence.some(v => group.every(e => e.evidence.some(w => w.batch === v.batch)));
+    const ambiguous = changedFunding || group.length > 1 && group.some(e => e.value.tid == null && e.value.eventId == null && !e.evidence[0].eventRef)
       && new Set(group.map(e => e.evidence[0].digest)).size > 1;
     for (const { kind, value, evidence } of group) {
       if (ambiguous) {
@@ -171,7 +175,7 @@ function projectEntries(out, entries, included) {
   }
 }
 
-export function readWindow(input, ctx, { refs, extra = [] } = {}) {
+export function readWindow(input, ctx, { refs, extra = [], savedKeys } = {}) {
   const scope = authorize(input, ctx, "read");
   requireValue(!refs || !extra.length, "frozen_input");
   const coverage = Object.fromEntries(scope.kinds.map(k => [k, { complete: false, sources: [] }]));
@@ -191,6 +195,13 @@ export function readWindow(input, ctx, { refs, extra = [] } = {}) {
     const matches = scope.markets === "allPerps" || scope.markets.some(m => includesMarket(markets, m));
     if (!matches) return;
     if (batch.scope.T > scope.start && batch.scope.start < scope.T) included.add(ref);
+    // 争议行不能参与收益计算，但同一原件再次到达时仍须去重。
+    const known = savedKeys?.get(batch.kind);
+    if (known) for (const { value, eventRef } of batch.records) {
+      if (inWindow(value.time, scope) && (!value.market || includesMarket(scope.markets, value.market))) {
+        known.add(digest([value, eventRef]));
+      }
+    }
     mergeBatch(entries, batch, ref, scope);
   };
   if (!refs || refs.length) database(ctx.root, false, db => {
@@ -219,4 +230,24 @@ export function readWindow(input, ctx, { refs, extra = [] } = {}) {
     if (!status.complete) out.gaps.push(kind + ":incomplete");
   }
   return out;
+}
+
+// 空页也记录查询截止时间，不能把它当作完整覆盖证明或分页进度。
+export function syncChecks(ctx, completed = []) {
+  const scope = authorize(ctx.scope, ctx, completed.length ? "save" : "read");
+  const account = accountKey(scope.account);
+  return database(ctx.root, completed.length > 0, db => {
+    if (!db) return {};
+    if (completed.length) {
+      db.exec("CREATE TABLE IF NOT EXISTS sync_checks(account TEXT,kind TEXT,until INTEGER,PRIMARY KEY(account,kind))");
+      const put = db.prepare(`INSERT INTO sync_checks VALUES(?,?,?) ON CONFLICT(account,kind)
+        DO UPDATE SET until=max(until,excluded.until)`);
+      for (const kind of completed) {
+        requireValue(scope.kinds.includes(kind) && scope.markets === "allPerps" && scope.start === 0);
+        put.run(account,kind,scope.T);
+      }
+    } else if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='sync_checks'").get()) return {};
+    const rows = db.prepare("SELECT kind,until FROM sync_checks WHERE account=?").all(account);
+    return Object.fromEntries(rows.filter(r => scope.kinds.includes(r.kind)).map(r => [r.kind,r.until]));
+  });
 }

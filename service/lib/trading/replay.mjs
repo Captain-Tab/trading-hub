@@ -1,5 +1,6 @@
 import Decimal from "decimal.js";
 
+const REPLAY_METHOD = "position-chain";
 const Money = Decimal.clone({ precision: 160 });
 const sum = values => values.reduce((total, x) => total.plus(x), new Money(0));
 const key = ({ market }) => JSON.stringify([market.dex, market.coin]);
@@ -16,16 +17,55 @@ function totals(rows) {
     net: net?.toFixed() ?? null };
 }
 
-// 同毫秒只有共享同一可信批次的行号，才能作为顺序依据。
+function positionAfter(row) {
+  return new Money(row.startPosition).plus(new Money(row.sz).times(row.side === "B" ? 1 : -1));
+}
+
+// 仅从原始前仓恢复单一路径。分叉、闭环或不连通时，不能凭成交 ID 排序。
+function positionChain(group) {
+  const next = new Map(), destinations = new Set();
+  for (const row of group) {
+    if (row.startPosition == null || row.derived?.includes("startPosition") || next.has(row.startPosition)) return null;
+    const after = positionAfter(row).toFixed();
+    if (destinations.has(after) || (row.posAfter != null && row.posAfter !== after)) return null;
+    destinations.add(after);
+    next.set(row.startPosition, { row, after });
+  }
+  const heads = [...next.keys()].filter(v => !destinations.has(v));
+  if (heads.length !== 1) return null;
+  const result = [];
+  let position = heads[0];
+  while (next.has(position)) {
+    const { row, after } = next.get(position);
+    result.push({ ...row, orderBasis: "position_chain" });
+    next.delete(position);
+    position = after;
+  }
+  return next.size ? null : result;
+}
+
+// 无论顺序来自整批还是仓位推导，都不能违反局部可信批次的相对次序。
+function respectsBatchOrder(rows) {
+  const lastIndex = new Map();
+  for (const row of rows) {
+    const seen = new Set();
+    for (const e of row.evidence) {
+      if (!e.ordered || seen.has(e.batch)) continue;
+      if (lastIndex.get(e.batch) >= e.row) return false;
+      lastIndex.set(e.batch, e.row);
+      seen.add(e.batch);
+    }
+  }
+  return true;
+}
+
 function orderedGroup(group) {
   if (group.length < 2) return group;
-  const shared = group[0].evidence.filter(e => e.ordered && group.every(row =>
+  const shared = group[0].evidence.find(e => e.ordered && group.every(row =>
     row.evidence.some(v => v.ordered && v.batch === e.batch)));
-  if (!shared.length) return null;
-  const index = (row, batch) => row.evidence.find(v => v.batch === batch).row;
-  const sorted = group.toSorted((a, b) => index(a, shared[0].batch) - index(b, shared[0].batch));
-  return shared.every(e => sorted.every((row, i) => !i || index(row, e.batch) > index(sorted[i - 1], e.batch)))
-    ? sorted : null;
+  const index = row => row.evidence.find(e => e.batch === shared.batch).row;
+  const ordered = shared ? group.toSorted((a, b) => index(a) - index(b)) : positionChain(group);
+  return ordered && respectsBatchOrder(ordered) ? ordered : null;
 }
 
 function reconstruct(rows, breaks) {
@@ -66,7 +106,7 @@ function reconstruct(rows, breaks) {
         continue;
       }
       const before = new Money(row.startPosition);
-      const after = before.plus(new Money(row.sz).times(row.side === "B" ? 1 : -1));
+      const after = positionAfter(row);
       if (row.posAfter !== null && !after.eq(row.posAfter)) {
         interrupt("position_mismatch", row);
         continue;
@@ -76,6 +116,7 @@ function reconstruct(rows, breaks) {
       const type = before.isZero() ? "open" : after.isZero() ? "close" : flip ? "reverse"
         : after.abs().gt(before.abs()) ? "increase" : "reduce";
       const action = { ...ref(row), time: row.time, px: row.px, type, before: before.toFixed(), after: after.toFixed() };
+      if (row.orderBasis) action.orderBasis = row.orderBasis;
       if (flip) Object.assign(action, { closed: before.abs().toFixed(), opened: after.abs().toFixed() });
       actions.push(action);
       if (before.isZero()) active = { direction: after.gt(0) ? "long" : "short", fills: [] };
@@ -99,7 +140,7 @@ function reconstruct(rows, breaks) {
       last = after;
     }
   }
-  if (last && !last.isZero()) gaps.push({ reason: "open_end", ...ref(rows.at(-1)) });
+  if (last && !last.isZero()) gaps.push({ reason: "open_end", ...ref(actions.at(-1)) });
   return { market: rows[0].market, actions, cycles, gaps, lastPosition: last?.toFixed() ?? null };
 }
 
@@ -141,7 +182,7 @@ export function replay(view) {
   if (!cycles.defined) gaps.push("no_priced_cycles");
   if (cycles.excluded) gaps.push("unpriced_cycles");
   if (!knownVolume) gaps.push("concentration_unknown");
-  return { version: "trader-v1", scope, refs: view.refs, coverage, gaps, disputed: view.disputed,
+  return { version: REPLAY_METHOD, scope, refs: view.refs, coverage, gaps, disputed: view.disputed,
     fills: fills.length, orders: new Set(fills.filter(f => f.oid != null).map(f => key(f) + f.oid)).size,
     window, cycles, frequency: { cycles: cycles.count, coveredMs: complete ? scope.T - scope.start : null },
     markets: markets.map((m, i) => ({ ...m, notionalShare: knownVolume ? notionals[i].div(total).toFixed(8) : null })),

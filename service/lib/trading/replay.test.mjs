@@ -105,3 +105,85 @@ test("S11 S26 从 7A E 原夹具复算并加入新亏损", async t => {
   const recent = analyze(ctx, [...rows, ...pair(NOW - 100, 49, 98, 50)], options);
   assert.deepEqual([recent.cycles.knownNet, recent.cycles.withoutLargest, recent.cycles.winRate], ["474", "-24", "2/4"]);
 });
+
+test("同毫秒只恢复唯一连续的原始仓位链，保留原始行序", t => {
+  const ctx = sandbox(t);
+  const a = { ...fills[0], sz: "0.000000000000000001" };
+  const b = { ...fills[0], tid: "3", startPosition: a.sz, sz: "9.999999999999999999" };
+  const extra = [prepareBatch(scope, "fills", JSON.stringify([b, a, fills[1]]), { ...meta, ordered: false })];
+  const view = readWindow(scope, ctx, { extra });
+  const result = replay(view);
+  assert.equal(result.cycles.count, 1);
+  assert.deepEqual(result.markets[0].actions.map(r => r.tid), ["1", "3", "2"]);
+  assert.equal(result.markets[0].actions[0].orderBasis, "position_chain");
+  assert.deepEqual(view.fills.map(r => r.tid), ["3", "1", "2"]);
+});
+
+test("同毫秒环路、分叉、断链及与已知后仓冲突均不猜顺序", t => {
+  const ctx = sandbox(t);
+  const first = { ...fills[0], sz: "4" };
+  const second = { ...first, tid: "3", startPosition: "4", sz: "6" };
+  for (const rows of [[fills[0], { ...fills[1], time: 10 }], [first, { ...second, startPosition: "0" }],
+    [first, { ...second, startPosition: "5" }], [{ ...first, posAfter: "6" }, second]]) {
+    const result = analyze(ctx, rows, { meta: { ordered: false } });
+    assert.equal(result.markets[0].gaps[0].reason, "unknown_order");
+    assert.equal(result.cycles.count, 0);
+  }
+});
+
+function splitOpening() {
+  return ["0", "1", "2"].map((startPosition, i) => ({
+    ...fills[0], tid: String(i + 3), startPosition, sz: i === 2 ? "8" : "1",
+  }));
+}
+
+test("同毫秒六种排列、重叠来源和重复输入不改变仓位或金额", t => {
+  const ctx = sandbox(t);
+  const [a, b, c] = splitOpening();
+  const batch = rows => prepareBatch(scope, "fills", JSON.stringify(rows), { ...meta, ordered: false });
+  for (const rows of [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]) {
+    const full = batch([...rows, fills[1]]);
+    const left = batch(rows.slice(0, 2)), right = batch([...rows.slice(1), fills[1]]);
+    for (const extra of [[full], [left, right], [right, left, right, full]]) {
+      const r = replay(readWindow(scope, ctx, { extra }));
+      const m = r.markets[0];
+      assert.deepEqual(m.actions.map(x => [x.tid, x.after]), [["3", "1"], ["4", "2"], ["5", "10"], ["2", "0"]]);
+      assert.deepEqual([r.fills, m.lastPosition, r.cycles.count, r.cycles.knownNet], [4, "0", 1, "96"]);
+      assert.deepEqual([r.window.gross, r.window.fees, r.window.net], ["100", "4", "96"]);
+    }
+  }
+});
+
+test("完整批次和仓位推导都要核对局部可信顺序", t => {
+  const ctx = sandbox(t);
+  const [a, b, c] = splitOpening();
+  const batch = (rows, ordered) => prepareBatch(scope, "fills", JSON.stringify(rows), { ...meta, ordered });
+  const duplicate = batch([a, b, c, a, b, c, fills[1]], true);
+  assert.equal(replay(readWindow(scope, ctx, { extra: [duplicate] })).cycles.knownNet, "96");
+  for (const ordered of [true, false]) {
+    const full = batch([a, b, c, fills[1]], ordered);
+    const conflict = batch([b, a], true);
+    for (const extra of [[full, conflict], [conflict, full]]) {
+      const r = replay(readWindow(scope, ctx, { extra }));
+      assert.equal(r.cycles.count, 0);
+      assert.equal(r.cycles.winRate, null);
+      assert.equal(r.markets[0].gaps[0].reason, "unknown_order");
+      assert.equal(r.window.net, "96");
+    }
+    for (const part of [batch([a, b], true), batch([b, a], false)]) {
+      assert.equal(replay(readWindow(scope, ctx, { extra: [full, part] })).cycles.count, 1);
+    }
+  }
+});
+
+test("未平仓证据始终指向回放中最后实际执行的成交", t => {
+  const ctx = sandbox(t);
+  const [a, b] = splitOpening();
+  for (const rows of [[a, b], [b, a]]) {
+    const m = analyze(ctx, rows, { meta: { ordered: false } }).markets[0];
+    const gap = m.gaps.find(g => g.reason === "open_end");
+    assert.deepEqual([m.lastPosition, gap.tid, gap.oid], ["2", b.tid, b.oid]);
+    assert.deepEqual(gap.evidence, m.actions.at(-1).evidence);
+    assert.equal(rows[gap.evidence[0].row].tid, b.tid);
+  }
+});

@@ -89,6 +89,24 @@ test("S19 重复发布与刷盘中断后回读", async t => {
   assert.equal(restore(second.version, ctx).previous, first.version);
 });
 
+test("预览、归档和扩窗复查统一按仓位链计算，拒绝不同口径的报告", async t => {
+  const ctx = context(t);
+  const batch = source([{ ...fills[0], tid: "3", startPosition: "4", sz: "6" },
+    { ...fills[0], sz: "4" }, fills[1]]);
+  batch.meta.ordered = false;
+  const current = await research(scope, ctx, { sources: [batch], save: true });
+  assert.equal(current.result.cycles.count, 1);
+  const incompatible = freeze({ ...current.result, version: "unrelated-method" }, notes);
+  assert.throws(() => issue(incompatible, ctx), /cannot_replay/);
+  const report = freeze(current.result, notes);
+  issue(report, ctx);
+  const review = revisit(report.version, ctx, { ...ctx, scope: { ...scope, T: 150, asOf: 250 } });
+  assert.equal(review.added.cycles.count, 0);
+  for (const r of [review.original.result, review.corrected, review.cumulative]) {
+    assert.deepEqual(r.cycles, current.result.cycles);
+  }
+});
+
 test("S20 仅发布报告、拒绝撤权后复算", async t => {
   const ctx = context(t);
   const { result } = await research(scope, ctx, { sources: [source(fills)] });

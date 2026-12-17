@@ -2,7 +2,7 @@
 
 > **阅读入口**　2026-12-16。本文说明研究任务与合约服务各自怎样工作、数据由谁维护，以及后续在哪一层增加能力。实现状态按本地仓库核对，未核实线上部署。
 >
-> **当前进度**　第五期[综合研究入口](../../skills/research-agent/SKILL.md)已通过[离线最终验收](2026-12-15-trading-hub-research-agent-final.md)，正式环境 SEC 自动补取尚未验证。第六期已接入 A [单季合并收入预期差](2026-12-15-trading-hub-research-expectations.md)、B [主动发现](../../skills/research-agent/references/discovery.md)与 C [研究复盘](../../skills/research-agent/references/review.md)。行业、币种、宏观与事件研究仍为预留目录。第七期 A 已抽取交易公共能力，B 已接入[外部合约交易员研究](../../skills/research-trader/SKILL.md)。线上取数与部署不在本轮验收内。
+> **当前进度**　第五期[综合研究入口](../../skills/research-agent/SKILL.md)已通过[离线最终验收](2026-12-15-trading-hub-research-agent-final.md)，正式环境 SEC 自动补取尚未验证。第六期已接入 A [单季合并收入预期差](2026-12-15-trading-hub-research-expectations.md)、B [主动发现](../../skills/research-agent/references/discovery.md)与 C [研究复盘](../../skills/research-agent/references/review.md)。行业、币种、宏观与事件研究仍为预留目录。第七期 A 已抽取交易公共能力，B 已接入[外部合约交易员研究](../../skills/research-trader/SKILL.md)。已用 7 个监控地址只读抽查成交分页和回放，历史覆盖与部署仍未验收。
 
 [全景](#overview) · [目录与职责](#modules) · [研究入口](#entry) · [数据流](#data-flow) · [判断与决策](#judgment) · [合约服务](#services) · [案例](#case) · [路线与文档](#roadmap)
 

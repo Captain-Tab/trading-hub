@@ -111,6 +111,7 @@ function mergeBatch(entries, batch, ref, scope) {
   for (const { index, value, eventRef } of records) {
     if (value.market ? !includesMarket(scope.markets, value.market) : scope.markets !== "allPerps") continue;
     const evidence = { batch: ref, source, observedAt, digest: batch.digest, row: index, ordered, eventRef };
+    if (batch.unitEvidence) evidence.unitEvidence = batch.unitEvidence;
     if (value.derived?.length) evidence.derived = value.derived;
     const key = identity(kind, value, evidence);
     const entry = entries.get(key);

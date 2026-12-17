@@ -87,7 +87,16 @@ function marketOf(record, fallback) {
   return validateMarket({ kind: "perp", dex, coin: parts[0] && parts.join(":") });
 }
 
-function normalizeFill(row, meta) {
+function resolveUnit(conflict, ...candidates) {
+  const units = candidates.filter(value => value != null);
+  for (const unit of units) {
+    requireValue(typeof unit === "string" && /^[A-Za-z0-9._-]+$/.test(unit), "invalid_unit");
+  }
+  requireValue(new Set(units).size <= 1, conflict);
+  return units[0] ?? null;
+}
+
+function normalizeFill(row, meta, market) {
   requireValue(["A", "B"].includes(row.side) && !row.aggregated, "invalid_fill");
   const sz = amount(row.sz, true);
   const posAfter = amount(row.posAfter);
@@ -97,29 +106,37 @@ function normalizeFill(row, meta) {
     startPosition = new Amount(posAfter).minus(row.side === "B" ? sz : "-" + sz).toFixed();
     derived.push("startPosition");
   }
-  const feeToken = row.feeToken ?? meta.feeToken ?? null;
-  const settlement = row.settlement ?? meta.settlement ?? null;
-  for (const token of [feeToken, settlement]) {
-    requireValue(token === null || (typeof token === "string" && /^[A-Za-z0-9._-]+$/.test(token)), "invalid_unit");
-  }
+  const feeToken = resolveUnit("fee_token_conflict", row.feeToken, meta.feeToken);
+  const name = market.dex ? market.dex + ":" + market.coin : market.coin;
+  const settlement = resolveUnit("settlement_conflict", row.settlement, meta.settlement, meta.units?.markets.get(name));
   return { tid: id(row.tid), oid: id(row.oid), side: row.side, sz, px: amount(row.px, true),
     startPosition, posAfter, derived, closedPnl: amount(row.closedPnl), fee: amount(row.fee), feeToken, settlement };
 }
 
+// parseOriginal 已将数值保留为原始字符串，禁止数组等通过隐式转换变成时间。
+function eventTime(value) {
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
+  const time = Number(value);
+  return Number.isSafeInteger(time) ? time : null;
+}
+
 function normalizeRow(kind, row, scope, meta) {
-  const time = Number(row.time);
-  requireValue(/^\d+$/.test(row.time) && Number.isSafeInteger(time), "invalid_time");
+  const time = eventTime(row?.time);
+  requireValue(time !== null, "invalid_time");
   requireValue(time >= scope.start && time < scope.T, "outside_window");
   requireValue(time <= meta.observedAt, "future_event");
   checkOwner(row, scope.account);
   checkOwner(row.delta, scope.account);
+  // 原生现货对不进入合约链。先校验时间和账户，避免坏记录借现货标记越过游标。
+  if (kind === "fills" && typeof row.coin === "string" && !row.dex && row.kind !== "perp"
+    && (/^@\d+$/.test(row.coin) || row.coin === "PURR/USDC")) throw new Error("outside_market");
   if (kind === "equity") {
     requireValue(scope.markets === "allPerps" && row.accountValue != null, "unscoped_equity");
     return { time, accountValue: amount(row.accountValue), dex: row.dex ?? "" };
   }
   const market = marketOf(row, meta.market);
   requireValue(includesMarket(scope.markets, market), "outside_market");
-  if (kind === "fills") return { time, market, ...normalizeFill(row, meta) };
+  if (kind === "fills") return { time, market, ...normalizeFill(row, meta, market) };
   if (kind === "funding") {
     const usdc = amount(row.delta?.usdc ?? row.usdc);
     requireValue(usdc !== null, "missing_funding");
@@ -131,7 +148,7 @@ function normalizeRow(kind, row, scope, meta) {
 
 function rejectedRow(row, index, err, meta) {
   const reason = err instanceof TypeError ? "invalid_row" : err.message;
-  const time = /^\d+$/.test(row?.time) && Number.isSafeInteger(Number(row.time)) ? Number(row.time) : null;
+  const time = eventTime(row?.time);
   let market = null;
   try { market = marketOf(row, meta.market); }
   catch { /* 市场无法定位时保留时间缺口。 */ }
@@ -167,6 +184,7 @@ export function prepareBatch(input, kind, raw, meta) {
   const batch = { scope, kind, source, observedAt, digest: digest(raw), ordered: meta.ordered === true,
     complete: meta.complete === true && !rejected.length && scope.T <= observedAt,
     cursor: meta.cursor ?? null, records, rejected };
+  if (meta.units) batch.unitEvidence = meta.units.evidence;
   if (meta.keepAuxiliary === true && kind === "fills" && meta.market) {
     batch.auxiliary = { orders: parsed.orders ?? [], ledger: parsed.ledger ?? [] };
   }

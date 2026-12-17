@@ -56,7 +56,7 @@ async function postInfo(body, raw = false) {
 
 // 研究端须在 JSON 数值转为浮点前保留原文。
 export function fetchResearchText(body) {
-  if (!["userFills", "userFillsByTime", "userFunding", "clearinghouseState"].includes(body.type)) {
+  if (!["userFills", "userFillsByTime", "userFunding", "clearinghouseState", "allPerpMetas", "spotMeta"].includes(body.type)) {
     throw new Error("unsupported_query");
   }
   return postInfo(body, true);

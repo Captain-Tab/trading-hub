@@ -24,8 +24,7 @@ export async function research(input, ctx, { sources = [], save = false } = {}) 
   const local = readWindow(scope, ctx, { extra: save ? [] : extra });
   let view = local;
   if (ctx.network && scope.kinds.some(k => !local.coverage[k].complete && ctx.network[k])) {
-    const network = Object.fromEntries(scope.kinds.filter(k => !local.coverage[k].complete).map(k => [k, ctx.network[k]]));
-    view = await collect(scope, { ...ctx, network }, { save, extra: save ? [] : extra });
+    view = await collect(scope, ctx, { save, extra: save ? [] : extra });
     writes.push(...view.writes);
   }
   if (!view.fills.length && !view.positions.length && !view.equity.length && !view.funding.length) {

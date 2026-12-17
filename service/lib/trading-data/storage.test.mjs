@@ -225,3 +225,125 @@ test("S04 不同市场的覆盖和仓位断点互不替代", t => {
   assert.equal(result.cycles.count, 1);
   assert.equal(result.markets.find(m => m.market.coin === "BTC").cycles.length, 1);
 });
+
+test("混合页和纯现货页按原始时间续传，不打断合约周期", async t => {
+  const spot = time => ({ ...fills[0], coin: "@142", time });
+  const pages = new Map([[0, [fills[0], spot(12)]], [12, [spot(12), spot(15)]],
+    [15, [spot(15), fills[1]]], [20, [fills[1]]]]);
+  const seen = [];
+  const ctx = network(t, { fills: "history" }, async ({startTime}) => {
+    seen.push(startTime);
+    return JSON.stringify(pages.get(startTime));
+  });
+  const view = await collect(ctx.scope, { ...ctx, settlement: "USDC" }, { save: true });
+  assert.deepEqual(seen, [0, 12, 15, 20]);
+  assert.equal(view.fills.length, 2);
+  assert.equal(replay(view).cycles.knownNet, "98");
+  assert.equal(view.coverage.fills.complete, false);
+  assert.ok(view.gaps.includes("fills:stalled"));
+  assert.equal(readWindow(ctx.scope, ctx).breaks.length, 0);
+});
+
+test("未知品种、倒序现货、错账户和坏合约不能被当成可跳过的现货", async t => {
+  const ctx = network(t, { fills: "history" });
+  for (const attrs of [{ coin: "@abc" }, { coin: "@142", time: 5 }, { coin: "@142", user: "bad" }, { sz: "-1" }]) {
+    const rows = [fills[0], { ...fills[1], ...attrs }];
+    const fetchText = t.mock.fn(async () => JSON.stringify(rows));
+    const view = await collect(ctx.scope, { ...ctx, fetchText });
+    assert.equal(fetchText.mock.callCount(), 1);
+    assert.ok(view.gaps.includes("fills:page_gap"));
+  }
+});
+
+test("获准后按完整合约名和代币索引解析结算单位，持久化后无需联网", async t => {
+  const rows = ["BTC", "hyna:BTC", "other:BTC"].flatMap(coin => fills.map(f => ({ ...f, coin })));
+  const replies = {
+    userFills: rows,
+    allPerpMetas: [{ universe: [{ name: "BTC" }], collateralToken: 0 },
+      { universe: [{ name: "hyna:BTC" }], collateralToken: 235 }],
+    spotMeta: { tokens: [{ index: 235, name: "USDE" }, { index: 0, name: "USDC" }] },
+  };
+  const requests = [];
+  const ctx = network(t, { fills: "recent", metadata: true }, async body => {
+    requests.push(body);
+    return JSON.stringify(replies[body.type]);
+  });
+  await collect(ctx.scope, ctx, { save: true });
+  const view = readWindow(ctx.scope, ctx);
+  assert.deepEqual(requests.slice(1), [{ type: "allPerpMetas" }, { type: "spotMeta" }]);
+  assert.deepEqual(view.fills.slice(0, 3).map(f => f.settlement), ["USDC", "USDE", null]);
+  assert.equal(replay(view).cycles.defined, 1);
+  assert.equal(replay(view).window.net, null);
+});
+
+test("无元数据许可或查询失败保留成交，不从费用币种推断结算", async t => {
+  for (const metadata of [undefined, "true", true]) {
+    const fetchText = t.mock.fn(async body => {
+      if (body.type !== "userFills") throw new Error("offline");
+      return JSON.stringify(fills);
+    });
+    const ctx = network(t, { fills: "recent", metadata }, fetchText);
+    const view = await collect(ctx.scope, ctx);
+    assert.equal(view.fills.length, 2);
+    assert.equal(replay(view).window.net, null);
+    assert.equal(fetchText.mock.callCount(), metadata === true ? 2 : 1);
+    if (metadata === true) assert.ok(view.gaps.includes("fills:metadata_unavailable"));
+  }
+});
+
+test("分页仅取一份元数据，明确币种冲突必须隔离，空页不外取币种", async t => {
+  const replies = { allPerpMetas: [{ universe: [{ name: "BTC" }], collateralToken: 0 }],
+    spotMeta: { tokens: [{ index: 0, name: "USDC" }] } };
+  const calls = [];
+  const ctx = network(t, { fills: "history", metadata: true }, async body => {
+    calls.push(body.type);
+    if (body.type === "userFillsByTime") return JSON.stringify(body.startTime ? [fills[1]] : fills);
+    return JSON.stringify(replies[body.type]);
+  });
+  const view = await collect(ctx.scope, ctx);
+  assert.deepEqual(calls, ["userFillsByTime", "allPerpMetas", "spotMeta", "userFillsByTime"]);
+  assert.equal(replay(view).window.net, "98");
+  assert.match(view.fills[0].evidence[0].unitEvidence.spotMeta, /^[0-9a-f]{64}$/);
+  const conflict = await collect(ctx.scope, { ...ctx, settlement: "USDH" });
+  assert.equal(conflict.fills.length, 0);
+  assert.equal(conflict.coverage.fills.sources[0].rejected[0].reason, "settlement_conflict");
+  const empty = t.mock.fn(async () => "[]");
+  await collect(ctx.scope, { ...ctx, fetchText: empty });
+  assert.equal(empty.mock.callCount(), 1);
+});
+
+test("单元素数组不是时间，不能推动本次或恢复后的游标", async t => {
+  const seen = [];
+  const ctx = network(t, { fills: "history" }, async ({ startTime }) => {
+    seen.push(startTime);
+    return JSON.stringify(startTime ? [] : [fills[0], { coin: "@142", time: [90] }]);
+  });
+  const first = await collect(ctx.scope, ctx, { save: true });
+  await collect(ctx.scope, ctx);
+  assert.deepEqual(seen, [0, 0]);
+  assert.ok(first.gaps.includes("fills:page_gap"));
+  const bad = first.coverage.fills.sources[0].rejected[0];
+  assert.deepEqual([bad.reason, bad.time], ["invalid_time", null]);
+  for (const time of [[10], null, true, "1.5", "9007199254740992"]) {
+    assert.equal(prepare([{ ...fills[0], time }]).rejected[0].reason, "invalid_time");
+  }
+  for (const time of [10, "10"]) assert.equal(prepare([{ ...fills[0], time }]).records[0].value.time, 10);
+});
+
+test("结算依据不因来源优先级丢失，手续费单位单独核对", t => {
+  const ctx = sandbox(t);
+  const rows = fills.map(row => ({ ...row, settlement: "USDC" }));
+  const units = { markets: new Map([["BTC", "USDC"]]) };
+  for (const opts of [{ settlement: "USDH" }, { settlement: "USDH", units }, { feeToken: "USDH" }]) {
+    const batch = prepare(rows, opts);
+    const result = replay(readWindow(scope, ctx, { extra: [batch] }));
+    assert.equal(result.window.net, null);
+    assert.equal(result.cycles.defined, 0);
+    assert.equal(batch.rejected[0].reason, opts.feeToken ? "fee_token_conflict" : "settlement_conflict");
+  }
+  const consistent = prepare(rows, { units, feeToken: "USDC" });
+  assert.equal(replay(readWindow(scope, ctx, { extra: [consistent] })).window.net, "98");
+  const different = prepare(fills, { settlement: "USDH" });
+  assert.equal(different.records.length, 2);
+  assert.equal(replay(readWindow(scope, ctx, { extra: [different] })).window.net, null);
+});

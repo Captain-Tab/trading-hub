@@ -2,7 +2,7 @@
 
 > **阅读入口**　2026-12-16。本文说明研究任务与合约服务各自怎样工作、数据由谁维护，以及后续在哪一层增加能力。实现状态按本地仓库核对，未核实线上部署。
 >
-> **当前进度**　第五期[综合研究入口](../../skills/research-agent/SKILL.md)已通过[离线最终验收](2026-12-15-trading-hub-research-agent-final.md)，正式环境 SEC 自动补取尚未验证。第六期已接入 A [单季合并收入预期差](2026-12-15-trading-hub-research-expectations.md)、B [主动发现](../../skills/research-agent/references/discovery.md)与 C [研究复盘](../../skills/research-agent/references/review.md)。行业、币种、宏观与事件研究仍为预留目录。合约服务尚未接入研究流程。
+> **当前进度**　第五期[综合研究入口](../../skills/research-agent/SKILL.md)已通过[离线最终验收](2026-12-15-trading-hub-research-agent-final.md)，正式环境 SEC 自动补取尚未验证。第六期已接入 A [单季合并收入预期差](2026-12-15-trading-hub-research-expectations.md)、B [主动发现](../../skills/research-agent/references/discovery.md)与 C [研究复盘](../../skills/research-agent/references/review.md)。行业、币种、宏观与事件研究仍为预留目录。第七期 A 已抽取交易公共能力，B 已接入[外部合约交易员研究](../../skills/research-trader/SKILL.md)。线上取数与部署不在本轮验收内。
 
 [全景](#overview) · [目录与职责](#modules) · [研究入口](#entry) · [数据流](#data-flow) · [判断与决策](#judgment) · [合约服务](#services) · [案例](#case) · [路线与文档](#roadmap)
 
@@ -62,6 +62,7 @@ trading-hub/
 ├── skills/
 │   ├── research-agent/     通用研究、决策支持和关联机会发现     六期 B
 │   ├── research-company/   公司研究                             已实现
+│   ├── research-trader/    外部交易员画像、复盘与历史复查       七期 B
 │   ├── research-account/   账号研究                             已实现
 │   ├── research-source/    资料解读与比较                       已实现
 │   ├── research-library/   资料管理与检索                       已实现
@@ -83,6 +84,7 @@ trading-hub/
 | 这类企业应该查什么 | [research_knowledge](2026-12-15-trading-hub-research-knowledge.md) | 方法、行业、公司阶段 | 调查问题、指标定义、证据要求和反例 |
 | 现有证据足以支持论点吗 | [research_analysis](2026-12-15-trading-hub-research-analysis.md) | 研究问题、方法版本、可用证据和计算结果 | 分项判断、支持与反对证据、未知项、证伪条件 |
 | 投资逻辑是否成立，哪些机会值得跟踪 | [research-agent](#research-agent) | 目标、约束、各对象的研究判断 | 研究倾向、风险与情景、优先级、暂缓原因和复查条件 |
+| 这个地址实际做了什么，哪些做法值得验证 | [research-trader](../../skills/research-trader/SKILL.md) | 账户、市场、时间窗与本次授权 | 操作链、分项金额、反例与改判条件 |
 | 哪些交易员值得观察，发生了什么 | [service](2026-12-15-trading-hub-service.md) | 交易所数据、目标配置 | 候选报告、持仓变化、通知和模拟记录 |
 
 <a id="entry"></a>
@@ -229,7 +231,11 @@ research-agent 选择需要回答的问题和可用 Skill
 
 [服务专题](2026-12-15-trading-hub-service.md)单独说明 Node.js 服务的运行方式与接入边界。SoDEX 和 Hyperliquid 都支持交易员发现、持仓监控和通知。当前模拟跟单只读取一个 SoDEX 目标账户的仓位，按 Hyperliquid 行情和合约规则模拟对账。监控信号只提示状态有变，模拟记录不能证明真实成交。
 
-规划中的第一步是让研究端按需读取有出处的观察记录。保留平台、地址、标的和时间，核对身份后才关联到社交账号。研究结论不回写监控配置，不触发交易。新闻、财报和 X 的持续监听属于后续研究能力，当前合约持仓监听不能替代它。
+第七期 B 复用只读传输。研究用 [trading-data](../../service/lib/trading-data/index.mjs) 在获准后把不可变批次和分页位置保存到本地 `data/trading.sqlite`。[研究计算](../../service/lib/trading/replay.mjs) 按账户、市场和方向复原仓位。原发现服务保留归零口径，不加载研究存储。
+
+账号与地址按 [研究库直接关系](../../research_data/trading_accounts.py) 版本化管理。先有地址或先有作者均可独立工作。身份有争议时只分析地址，多个地址并列展示。单地址报告在 `study/trader/`，原账号档案与联合研究仍分别归入 `study/account/` 和 `study/research/`。参见[调用约定](../../skills/research-trader/usage.md)和[验证记录](2026-12-17-research-trader-validation.md)。
+
+研究结论不回写监控配置，不触发交易。新闻、财报和 X 的持续监听属于后续研究能力，当前合约持仓监听不能替代它。
 
 <a id="case"></a>
 

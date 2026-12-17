@@ -4,7 +4,7 @@ import json
 from collections import Counter
 from .contracts import digest, encode, instant, require, Rejected
 from .storage import current, revision, has_search
-from .sources import candidates
+from .sources import candidates, private_identity, private_relation, private_target
 from .storage.selection import selector, values, version_clause
 from .visibility import visible, render
 from .versions import active
@@ -37,12 +37,12 @@ def targets(db,q,snap):
             options=[] if current(db,"entity",label) else candidates(db,label)
             require(len(options)<2,"ambiguous")
             key=options[0] if options else label
-            if active(db,"entity",key):
+            if active(db,"entity",key) and not private_target(db, key):
                 ids.add(key)
     if "entityType" in f:
         allowed={r[0] for r in db.execute("""SELECT id,payload FROM versions JOIN objects USING(kind,id)
                     WHERE kind='entity' AND until IS NULL AND NOT hidden""")
-                    if json.loads(r[1])["type"] in values(f["entityType"])}
+                    if not private_identity(json.loads(r[1])) and json.loads(r[1])["type"] in values(f["entityType"])}
         ids=ids & allowed if "entityId" in f else allowed
     if not ("entityId" in f or "entityType" in f):
         return None
@@ -51,7 +51,7 @@ def targets(db,q,snap):
     for row in db.execute("""SELECT v.payload FROM versions v JOIN objects USING(kind,id)
                  WHERE NOT hidden AND NOT restricted AND """+" AND ".join(conditions),args):
         d=json.loads(row["payload"])
-        if d["to"] in ids and (d["type"]=="mentions" or (f.get("expand")=="members" and d.get("verified"))):
+        if d["to"] in ids and not private_relation(db, d) and (d["type"]=="mentions" or (f.get("expand")=="members" and d.get("verified"))):
             related.add(d["from"])
     return related
 

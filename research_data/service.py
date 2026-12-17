@@ -2,7 +2,7 @@ import json
 import sqlite3
 from .contracts import READ, Rejected, require, encode, instant
 from .storage import database, current, previous, advance, revision, remember
-from .sources import manage, list_objects, describe
+from .sources import manage, list_objects, describe, private_identity, private_relation
 from .versions import evidence, ingest, resolve, impact, purge, clean_files, active
 from .events import append, event_get
 from .safety import verify
@@ -11,6 +11,10 @@ from .safety import verify
 def inspect_row(db,row):
     require(row and not row["hidden"] and not row["restricted"],"not_found")
     result=dict(json.loads(row["payload"]),id=row["id"],version=row["version"],revision=row["revision"])
+    if row["kind"]=="relation":
+        require(not private_relation(db, result),"not_found")
+    if row["kind"]=="entity":
+        require(not private_identity(result),"not_found")
     if row["kind"] in {"content","annotation"}:
         entry=evidence(db,row)
         result.update(text=row["body"],acquisitionId=entry["id"])
@@ -19,6 +23,9 @@ def inspect_row(db,row):
 
 def read(db,q,root):
     kind,key=q["resource"],q.get("id")
+    if kind=="trading_account":
+        from .trading_accounts import lookup
+        return lookup(db,q)
     if q["action"]=="preview":
         require(q["operation"]=="purge")
         plan=impact(db,kind,key,root)
@@ -47,6 +54,13 @@ def change(db,q,ctx):
     verify(encode(data).encode())
     at=ctx.clock()
     old=current(db,kind,key)
+    if kind=="trading_account":
+        from .trading_accounts import change_link
+        return change_link(db,q,instant(at))
+    if kind in ("entity","relation"):
+        require(not private_identity(data) and not (old and private_identity(json.loads(old["payload"]))),"restricted")
+    if kind=="relation" and old:
+        require(not private_relation(db, json.loads(old["payload"])), "restricted")
     if kind=="source" and action=="create" and not data.get("sourceType"):
         from .storage import local
         directory=data.get("directory") or data["handle"].lower()

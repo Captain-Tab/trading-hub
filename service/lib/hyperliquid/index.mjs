@@ -28,7 +28,7 @@ async function acquireSlot() {
 function releaseSlot() { activeCount = Math.max(0, activeCount - 1); scheduleWaiters(); }
 
 // POST info（带超时）；429/503 走退避重试，其余 HTTP 错误抛出
-async function postInfoWithRetry(body, attempt) {
+async function postInfoWithRetry(body, attempt, raw) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -39,19 +39,27 @@ async function postInfoWithRetry(body, attempt) {
     if (!res.ok) {
       if (THROTTLE_STATUSES.has(res.status) && attempt < MAX_RETRIES) {
         clearTimeout(timer); await sleep(backoffMs(attempt));
-        return postInfoWithRetry(body, attempt + 1);
+        return postInfoWithRetry(body, attempt + 1, raw);
       }
       const err = new Error(`HTTP ${res.status} info ${body.type}`); err.status = res.status; throw err;
     }
-    return res.json();
+    return raw ? res.text() : res.json();
   } finally { clearTimeout(timer); }
 }
 
 // info 统一入口（经全局限流 gate）
-async function postInfo(body) {
+async function postInfo(body, raw = false) {
   await acquireSlot();
-  try { return await postInfoWithRetry(body, 0); }
+  try { return await postInfoWithRetry(body, 0, raw); }
   finally { releaseSlot(); }
+}
+
+// 研究端须在 JSON 数值转为浮点前保留原文。
+export function fetchResearchText(body) {
+  if (!["userFills", "userFillsByTime", "userFunding", "clearinghouseState"].includes(body.type)) {
+    throw new Error("unsupported_query");
+  }
+  return postInfo(body, true);
 }
 
 // 当前持仓 + 账户保证金（marginSummary.totalMarginUsed / assetPositions[].position.marginUsed/unrealizedPnl）

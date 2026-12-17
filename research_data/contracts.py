@@ -70,6 +70,21 @@ class AccessContext:
 def validate(q, ctx):
     require(isinstance(q, dict) and set(q) <= FIELDS)
     r, a = q["resource"], q["action"]
+    if r == "trading_account":
+        require(a in ("confirm", "revoke", "query"))
+        ctx.check(q, r + "." + a)
+        allowed = {"resource", "action", "data"}
+        if a == "query":
+            allowed.add("asOf")
+            instant(q["asOf"])
+        else:
+            allowed.update({"operationId", "expectedRevision"})
+            require(isinstance(q["operationId"], str) and q["operationId"].strip())
+            if "expectedRevision" in q:
+                require(type(q["expectedRevision"]) is int and q["expectedRevision"] > 0)
+        require(set(q) <= allowed and isinstance(q["data"], dict))
+        encode(q)
+        return
     require(a in ACTIONS[r])
     if r in {"sync","import"}:
         allowed={"data"} if a=="reconcile" else {"scope","data"}

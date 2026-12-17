@@ -5,6 +5,8 @@ description: 研究公开账号、作者观点变化及方法，也可根据交�
 
 # 账号与交易员研究
 
+仅研究外部 Hyperliquid 地址、逐笔成交或交易案例时进入 [research-trader](../research-trader/SKILL.md)。明确要求生成、更新、核验已有作者档案时仍走下方流程。账号提到地址只算线索，对照实际操作需由 [research-agent](../research-agent/SKILL.md) 核实有效关联。
+
 先读取[安全规则](references/security.md)和[来源规则](references/sources.md)。单篇解读交给 research-source。明确作者身份、时间窗口和市场，默认预览，不自动同步或保存。公开账号研究读[观点分析](references/researcher.md)，没有成交时不套用交易模板。混合材料分别执行两条路径，区分自述和事实。
 
 ## 交易员特征分析

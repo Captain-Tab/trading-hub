@@ -68,16 +68,31 @@ def manage(db,q,old,at):
         for side in ["from","to"]:
             target = data[side]
             row = current(db,"entity",target) or current(db,"content",target)
-            require(row and not row["hidden"],"missing_target")
+            require(row and not row["hidden"] and not private_identity(json.loads(row["payload"])),"missing_target")
             links.append((target,side))
         require(data["type"] and data["basis"])
     return save(db,kind,key,data,at,links=links)
 
 
+def private_identity(data):
+    return data.get("type")=="trading_account" or "tradingEndpoint" in data
+
+
+def private_target(db, key):
+    if not isinstance(key, str) or not key.startswith("trader-"):
+        return False
+    row = current(db, "entity", key)
+    return bool(row and private_identity(json.loads(row["payload"])))
+
+
+def private_relation(db, data):
+    return private_identity(data) or any(private_target(db, data.get(k)) for k in ("from", "to"))
+
+
 def candidates(db,name):
     return [r["id"] for r in db.execute("""SELECT id,payload FROM versions JOIN objects USING(kind,id)
                  WHERE kind='entity' AND until IS NULL AND NOT hidden""")
-            if name.casefold() in names(json.loads(r["payload"]))]
+            if not private_identity(json.loads(r["payload"])) and name.casefold() in names(json.loads(r["payload"]))]
 
 
 def names(data):
@@ -120,6 +135,8 @@ def list_objects(db,q):
     for row in db.execute("""SELECT v.id,v.payload,v.version,o.revision FROM versions v JOIN objects o USING(kind,id)
                           WHERE v.kind=? AND v.until IS NULL AND NOT o.hidden AND NOT o.restricted ORDER BY v.id""",(kind,)):
         data=json.loads(row["payload"])
+        if (kind=="entity" and private_identity(data)) or (kind=="relation" and private_relation(db, data)):
+            continue
         if "platform" in filters and data.get("platform") not in values(filters["platform"]):
             continue
         if "sourceId" in filters and row["id"] not in values(filters["sourceId"]):

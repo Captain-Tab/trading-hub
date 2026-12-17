@@ -5,7 +5,7 @@
 // 仓位周期：按 coin 跟踪持仓（startPosition+sz±），持仓归 0 = 一笔交易完成。
 // 局限：userFills 2000/次上限 → 活跃账号近期画像（capped 标记，见 docs/api-confidence/hype.md §六）。
 import { fetchUserFills, fetchUserFunding } from "../api/index.mjs";
-import { aggregateTrades, deriveTradeMetrics } from "../../lib/trading/index.mjs";
+import { aggregateTrades, deriveTradeMetrics } from "../../lib/trading-analysis/metrics.mjs";
 
 export { aggregateTrades };
 

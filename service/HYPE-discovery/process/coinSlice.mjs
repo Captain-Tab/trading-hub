@@ -2,7 +2,7 @@
 // 与 sodex coinSlice 对称，但 HYPE 特化：盈利源是逐笔 closedPnl（权威，官方计算），
 // 且**不展示 PF/胜率**——实测每币完整仓位周期常仅 1~2 笔（大仓滚仓 + 2000 笔上限截断），trade 级 PF/胜率失真。
 // nTrades（完整周期数）复用 aggregateTrades，仅作展示（是否滚仓型）。
-import { deriveCoinMetrics, median } from "../../lib/trading/index.mjs";
+import { deriveCoinMetrics, median } from "../../lib/trading-analysis/metrics.mjs";
 
 // 专精档（按集中度 pnlShare）：描述性分档，可校准（与 sodex 对称）
 const SPECIALIST_TIER = 0.7;

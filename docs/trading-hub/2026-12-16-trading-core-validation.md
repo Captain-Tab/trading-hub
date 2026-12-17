@@ -22,7 +22,7 @@ ok 1 - baseline 原服务输入与输出
 ## 复用与部署边界
 
 - [公共读取](../../service/lib/hyperliquid/index.mjs) 导出 `fetchClearinghouseState`、`fetchSpotState`、`fetchUserFills`、`fetchUserFillsByTime`、`fetchUserFunding`。导入不配置代理。发现服务原 API 初始化 WARP、负责榜单并转导出五个函数，同一进程共用限流队列。直接调用账户函数会触发请求，离线复跑必须使用下方测试命令。
-- [公共计算](../../service/lib/trading/index.mjs) 接受本地逐笔数组。`aggregateTrades` 按币种在仓位归零时结束周期，`deriveTradeMetrics` 返回周期列表与交易指标，`deriveCoinMetrics` 返回分币种统计、总笔数和截断标记。相同时间保持输入顺序，偶数样本中位数取中间偏大项。展示标签、资金费读取和筛选仍在发现服务。
+- [公共计算](../../service/lib/trading-analysis/metrics.mjs) 接受本地逐笔数组。`aggregateTrades` 按币种在仓位归零时结束周期，`deriveTradeMetrics` 返回周期列表与交易指标，`deriveCoinMetrics` 返回分币种统计、总笔数和截断标记。相同时间保持输入顺序，偶数样本中位数取中间偏大项。展示标签、资金费读取和筛选仍在发现服务。
 - [原同步范围](../../setup/Makefile#L13) 已包含两个模块。保留服务入口、相对导入、配置和调度，未增加运行依赖。真实 VPS 的配置、代理连通性和 systemd 启动情况均未验证。
 
 ## 离线复跑

@@ -29,7 +29,7 @@ function isolated(t, omit) {
   const cwd = join(temporary(t), "service");
   const files = [
     entry, profile, "HYPE-discovery/api/index.mjs", "lib/hyperliquid/index.mjs",
-    "lib/trading/index.mjs", "lib/WARP/index.mjs", "lib/notify.mjs",
+    "lib/trading-analysis/metrics.mjs", "lib/WARP/index.mjs", "lib/notify.mjs",
     "tool/format.mjs", "tool/watchCandidates.mjs",
     ...readdirSync(join(service, "HYPE-discovery/process")).filter((name) => name.endsWith(".mjs"))
       .map((name) => "HYPE-discovery/process/" + name),
@@ -283,13 +283,13 @@ test("S01 独立导入无副作用，代理由服务初始化", (t) => {
       const guard = registerHooks({
         resolve(id, context, next) {
           const result = next(id, context);
-          assert.match(result.url, /\\/lib\\/(trading|hyperliquid)\\/index\\.mjs$/);
+          assert.match(result.url, /\\/lib\\/(trading-analysis\\/metrics|hyperliquid\\/index)\\.mjs$/);
           return result;
         },
       });
       const active = process.getActiveResourcesInfo();
       const client = await import("./lib/hyperliquid/index.mjs");
-      const core = await import("./lib/trading/index.mjs");
+      const core = await import("./lib/trading-analysis/metrics.mjs");
       assert.equal(core.deriveTradeMetrics(sample).netProfit, 98);
       assert.equal(typeof client.fetchUserFills, "function");
       assert.deepEqual(process.getActiveResourcesInfo(), active);
@@ -307,7 +307,7 @@ test("S01 独立导入无副作用，代理由服务初始化", (t) => {
 });
 
 test("S04 交易净额、资金费、币种盈亏分列", async (t) => {
-  const core = await import("../../lib/trading/index.mjs");
+  const core = await import("../../lib/trading-analysis/metrics.mjs");
   assert.equal(core.aggregateTrades, metrics.aggregateTrades);
   assert.equal(core.deriveTradeMetrics, metrics.deriveTradeMetrics);
   assert.deepEqual(core.deriveCoinMetrics(sample), {
@@ -318,7 +318,7 @@ test("S04 交易净额、资金费、币种盈亏分列", async (t) => {
 });
 
 test("S05 反手、残缺周期与跨币种时序", async () => {
-  const core = await import("../../lib/trading/index.mjs");
+  const core = await import("../../lib/trading-analysis/metrics.mjs");
   checkCycles(core);
   const coins = ["HYPE", "constructor", "__proto__", "toString"];
   const interleaved = sample.flatMap((row) => coins.map((coin) => ({ ...row, coin })));
@@ -335,7 +335,7 @@ test("S05 反手、残缺周期与跨币种时序", async () => {
 });
 
 test("S06 1999/2000 条成交与币种集中度", async () => {
-  const core = await import("../../lib/trading/index.mjs");
+  const core = await import("../../lib/trading-analysis/metrics.mjs");
   checkCap(core, core.deriveCoinMetrics);
   assert.deepEqual(core.deriveCoinMetrics([]), { coins: [], totalFills: 0, capped: false });
   assert.equal(core.deriveCoinMetrics([sample[0]]).coins[0].pnlShare, 0);
@@ -370,9 +370,9 @@ test("S08 独立 service 树运行测试及双入口", (t) => {
 });
 
 test("S09 缺模块、榜单跳过和成交不足均不能通过验收", (t) => {
-  const missing = run(isolated(t, "lib/trading/index.mjs"), mainArgs);
+  const missing = run(isolated(t, "lib/trading-analysis/metrics.mjs"), mainArgs);
   assert.notEqual(missing.status, 0);
-  assert.match(missing.stderr, /ERR_MODULE_NOT_FOUND.*lib\/trading\/index.mjs/);
+  assert.match(missing.stderr, /ERR_MODULE_NOT_FOUND.*lib\/trading-analysis\/metrics\.mjs/);
   assert.throws(() => success(missing, mainReport), assert.AssertionError);
 
   const skipped = run(isolated(t), mainArgs, { BOARD_FAILURE: "1" });

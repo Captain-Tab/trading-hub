@@ -2,7 +2,7 @@ import { closeSync, existsSync, fsyncSync, linkSync, openSync, readFileSync, unl
 import { randomUUID } from "node:crypto";
 import { accountKey, authorize, digest, permitted, requireValue } from "../../service/lib/trading-data/records.mjs";
 import { safePath, readWindow } from "../../service/lib/trading-data/store.mjs";
-import { replay } from "../../service/lib/trading/replay.mjs";
+import { replay } from "../../service/lib/trading-analysis/replay.mjs";
 
 const VERSION = /^[a-f0-9]{64}$/;
 const location = (scope, version) => ["study", "trader", accountKey(scope.account), version + ".md"];

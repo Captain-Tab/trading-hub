@@ -21,7 +21,7 @@ Coolish 的单 BTC 整理档有 375 条成交、224 个涉及订单。逐笔已�
 在仓库根执行。S 对应总纲场景。每行列出实际测试名或任务证据。真实样本缺失或摘要变化会使对应测试失败。
 
 ```sh
-node --test service/lib/trading-data/*.test.mjs service/lib/trading/replay.test.mjs skills/research-trader/*.test.mjs
+node --test service/lib/trading-data/*.test.mjs service/lib/trading-analysis/replay.test.mjs skills/research-trader/*.test.mjs
 python3 -B -m unittest -v research_data.tests.test_trading_accounts
 python3 -B -m unittest discover -s research_data/tests -t .
 python3 -B -m unittest discover -s skills/research-account/tests

@@ -231,7 +231,10 @@ research-agent 选择需要回答的问题和可用 Skill
 
 [服务专题](2026-12-15-trading-hub-service.md)单独说明 Node.js 服务的运行方式与接入边界。SoDEX 和 Hyperliquid 都支持交易员发现、持仓监控和通知。当前模拟跟单只读取一个 SoDEX 目标账户的仓位，按 Hyperliquid 行情和合约规则模拟对账。监控信号只提示状态有变，模拟记录不能证明真实成交。
 
-第七期 B 复用只读传输。研究用 [trading-data](../../service/lib/trading-data/index.mjs) 在获准后把不可变批次和分页位置保存到本地 `data/trading.sqlite`。[研究计算](../../service/lib/trading/replay.mjs) 按账户、市场和方向复原仓位。原发现服务保留归零口径，不加载研究存储。
+第七期的交易研究分为数据管理和分析计算两层。
+
+- [trading-data](../../service/lib/trading-data/index.mjs) 负责采集、校验和读取交易数据。获得保存授权后，将不可变批次和分页位置写入本地 `data/trading.sqlite`。
+- `trading-analysis` 只计算传入的数据。HYPE-discovery 使用 [metrics.mjs](../../service/lib/trading-analysis/metrics.mjs) 按仓位归零统计交易指标，无需加载研究数据库。research-trader 使用 [replay.mjs](../../service/lib/trading-analysis/replay.mjs) 按账户、市场和方向复原仓位，保留逐笔证据。
 
 账号与地址按 [研究库直接关系](../../research_data/trading_accounts.py) 版本化管理。先有地址或先有作者均可独立工作。身份有争议时只分析地址，多个地址并列展示。单地址报告在 `study/trader/`，原账号档案与联合研究仍分别归入 `study/account/` 和 `study/research/`。参见[调用约定](../../skills/research-trader/usage.md)和[验证记录](2026-12-17-research-trader-validation.md)。
 

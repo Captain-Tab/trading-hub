@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { sandbox, market, fills, scope, sample } from "./fixture.mjs";
 import { prepareBatch, readWindow, saveBatch, collect } from "./index.mjs";
 import { safePath } from "./store.mjs";
-import { replay } from "../trading/replay.mjs";
+import { replay } from "../trading-analysis/replay.mjs";
 
 const meta = { source: "archive", observedAt: 110, ordered: true, settlement: "USDC", complete: true };
 const prepare = (rows = fills, options = {}) => prepareBatch(scope, "fills", JSON.stringify(rows), { ...meta, ...options });

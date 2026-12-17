@@ -1,6 +1,6 @@
 import { collect, prepareBatch, readWindow, saveBatch } from "../../service/lib/trading-data/index.mjs";
 import { authorize, digest, requireValue } from "../../service/lib/trading-data/records.mjs";
-import { replay } from "../../service/lib/trading/replay.mjs";
+import { replay } from "../../service/lib/trading-analysis/replay.mjs";
 
 export function route({ dossier, address, trades, compare }) {
   if (compare && (address || trades)) return "research-agent";

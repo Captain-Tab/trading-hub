@@ -1,8 +1,8 @@
 # Trading Hub 总体架构
 
-> **阅读入口**　2026-12-16。本文说明研究任务与合约服务各自怎样工作、数据由谁维护，以及后续在哪一层增加能力。实现状态按本地仓库核对，未核实线上部署。
+> **阅读入口**　2026-12-17。本文说明研究任务与合约服务各自怎样工作、数据由谁维护，以及后续在哪一层增加能力。实现状态按本地仓库核对，未核实线上部署。
 >
-> **当前进度**　第五期[综合研究入口](../../skills/research-agent/SKILL.md)已通过[离线最终验收](2026-12-15-trading-hub-research-agent-final.md)，正式环境 SEC 自动补取尚未验证。第六期已接入 A [单季合并收入预期差](2026-12-15-trading-hub-research-expectations.md)、B [主动发现](../../skills/research-agent/references/discovery.md)与 C [研究复盘](../../skills/research-agent/references/review.md)。行业、币种、宏观与事件研究仍为预留目录。第七期 A 已抽取交易公共能力，B 已接入[外部合约交易员研究](../../skills/research-trader/SKILL.md)。已用 7 个监控地址只读抽查成交分页和回放，历史覆盖与部署仍未验收。
+> **当前进度**　第五期[综合研究入口](../../skills/research-agent/SKILL.md)已通过[离线最终验收](2026-12-15-trading-hub-research-agent-final.md)，正式环境 SEC 自动补取尚未验证。第六期已接入 A [单季合并收入预期差](2026-12-15-trading-hub-research-expectations.md)、B [主动发现](../../skills/research-agent/references/discovery.md)与 C [研究复盘](../../skills/research-agent/references/review.md)。行业、币种、宏观与事件研究仍为预留目录。第七期 A 已抽取交易公共能力，B 已接入[外部合约交易员研究](../../skills/research-trader/SKILL.md)。已用 7 个监控地址只读抽查成交分页和回放，历史覆盖与部署仍未验收。C 已接入[个人交易体系与复盘](../../skills/research-self/SKILL.md)，完成[隔离样例验证](2026-12-17-research-self-validation.md)。D1 已支持[本人多账户登记](../../skills/research-self/usage.md#accounts)。
 
 [全景](#overview) · [目录与职责](#modules) · [研究入口](#entry) · [数据流](#data-flow) · [判断与决策](#judgment) · [合约服务](#services) · [案例](#case) · [路线与文档](#roadmap)
 
@@ -19,6 +19,8 @@
             │                           └─ 按需读取公司库与行情库
             ├─ 选择研究问题 → research_knowledge → 证据清单、反例和缺口处理
             ├─ 逐项核对 → research_analysis ← 资料版本、公司事实和人工核对理由
+            ├─ 合约成交 → trading-data → trading-analysis → 外部地址研究或个人复盘
+            ├─ 个人体系与计划 → research-self → 按授权保留各次修订
             ├─ 资料管理 → research_data → 公共资料库
             └─ 按需获取 → research_collect
                            ├─ 查库，必要时读取外部渠道或本地包
@@ -63,6 +65,7 @@ trading-hub/
 │   ├── research-agent/     通用研究、决策支持和关联机会发现     六期 B
 │   ├── research-company/   公司研究                             已实现
 │   ├── research-trader/    外部交易员画像、复盘与历史复查       七期 B
+│   ├── research-self/      本人账户、纪律、计划与执行复盘       七期 D1
 │   ├── research-account/   账号研究                             已实现
 │   ├── research-source/    资料解读与比较                       已实现
 │   ├── research-library/   资料管理与检索                       已实现
@@ -71,7 +74,7 @@ trading-hub/
 │   ├── research-crypto/    加密货币研究                         预留
 │   ├── research-macro/     宏观研究                             预留
 │   └── research-event/     事件研究                             按需扩展
-├── study/                  账号、公司及跨对象研究档案           按授权保存
+├── study/                  研究档案与个人交易私档               按授权保存
 ├── data/                   SQLite 业务库及切换标记              本地运行数据
 ├── archive/                受管附件，归档时按需创建             按内容摘要引用
 └── docs/                   架构、专题设计、操作和验收依据
@@ -85,6 +88,7 @@ trading-hub/
 | 现有证据足以支持论点吗 | [research_analysis](2026-12-15-trading-hub-research-analysis.md) | 研究问题、方法版本、可用证据和计算结果 | 分项判断、支持与反对证据、未知项、证伪条件 |
 | 投资逻辑是否成立，哪些机会值得跟踪 | [research-agent](#research-agent) | 目标、约束、各对象的研究判断 | 研究倾向、风险与情景、优先级、暂缓原因和复查条件 |
 | 这个地址实际做了什么，哪些做法值得验证 | [research-trader](../../skills/research-trader/SKILL.md) | 账户、市场、时间窗与本次授权 | 操作链、分项金额、反例与改判条件 |
+| 我为什么开仓、有没有遵守纪律、方法需要改吗 | [research-self](../../skills/research-self/SKILL.md) | 本人计划、当时生效的规则、获准成交和反例 | 四维评价、证据引用、复盘覆盖及修订建议 |
 | 哪些交易员值得观察，发生了什么 | [service](2026-12-15-trading-hub-service.md) | 交易所数据、目标配置 | 候选报告、持仓变化、通知和模拟记录 |
 
 <a id="entry"></a>
@@ -234,9 +238,19 @@ research-agent 选择需要回答的问题和可用 Skill
 第七期的交易研究分为数据管理和分析计算两层。
 
 - [trading-data](../../service/lib/trading-data/index.mjs) 负责采集、校验和读取交易数据。获得保存授权后，将不可变批次和分页位置写入本地 `data/trading.sqlite`。
-- `trading-analysis` 只计算传入的数据。HYPE-discovery 使用 [metrics.mjs](../../service/lib/trading-analysis/metrics.mjs) 按仓位归零统计交易指标，无需加载研究数据库。research-trader 使用 [replay.mjs](../../service/lib/trading-analysis/replay.mjs) 按账户、市场和方向复原仓位，保留逐笔证据。
+- `trading-analysis` 只计算传入的数据。HYPE-discovery 使用 [metrics.mjs](../../service/lib/trading-analysis/metrics.mjs) 按仓位归零统计交易指标，无需加载研究数据库。research-trader 与 research-self 使用 [replay.mjs](../../service/lib/trading-analysis/replay.mjs) 按账户、市场和方向复原仓位，保留逐笔证据。
 
 账号与地址按 [研究库直接关系](../../research_data/trading_accounts.py) 版本化管理。先有地址或先有作者均可独立工作。身份有争议时只分析地址，多个地址并列展示。单地址报告在 `study/trader/`，原账号档案与联合研究仍分别归入 `study/account/` 和 `study/research/`。参见[调用约定](../../skills/research-trader/usage.md)和[验证记录](2026-12-17-research-trader-validation.md)。
+
+### 个人交易如何复盘
+
+[账户管理](../../skills/research-self/accounts.mjs)在本地 `study/self/accounts/<id>.json` 保存用户明确登记的账户。与 `study/account/` 下的外部作者档案隔离。显示名可变，交易身份由交易所、环境及 Hyperliquid 地址或 OKX、币安 UID 确定。个人账户配置不含密钥，登记不授予采集或原件入库权限。OKX 与币安目前支持账户登记和个人规则绑定，成交接入待独立验证。
+
+[个人入口](../../skills/research-self/SKILL.md)允许从空白体系、未成交计划或历史成交开始。用户指定本人账户后才读取对应的 Hyperliquid 合约交易。计划和纪律按当时可知的修订分别核对。仅有成交时间时，委托动机仍未知。
+
+- **存储**　交易原件经单独授权进入公共交易库。个人策略与纪律在 `study/self/system/`，计划在 `study/self/plans/`，复盘在 `study/self/reviews/`。这些本地私档排除出 Git。建立计划无需保存成交。
+- **关联**　复盘记录选中成交的批次、行号、动作角色及对应计划和规则修订。整窗批次用于复算。反查以当前有效修订计覆盖，同笔多次评价只计一次。原件缺失时保留获准查看的报告并说明复算限制。
+- **改判**　区分判断、计划、执行和结果。按策略修订及单位检验反例，保留旧结论和新增证据，用户确认后才更新纪律。见[调用说明](../../skills/research-self/usage.md)与[验收记录](2026-12-17-research-self-validation.md)。
 
 研究结论不回写监控配置，不触发交易。新闻、财报和 X 的持续监听属于后续研究能力，当前合约持仓监听不能替代它。
 
@@ -273,6 +287,10 @@ research-agent 选择需要回答的问题和可用 Skill
 | 六期 A · 经营比较 | [预期差与定价分析](2026-12-15-trading-hub-research-expectations.md) | 首版限 Nasdaq 美元股票单季合并收入，接受可核的具名事前转述。两组公开历史样本已逐例复算，不新增采集渠道 |
 | 六期 B · 主动发现 | [发现流程](../../skills/research-agent/references/discovery.md) · [验证记录](2026-12-16-trading-hub-research-discovery-validation.md) | 在本次授权内多轮调查和反证，分别报告经营、预期、价格和关注度。按需复查，不常驻维护图谱 |
 | 六期 C · 研究复盘 | [复盘流程](../../skills/research-agent/references/review.md) · [验证记录](2026-12-16-trading-hub-research-review-validation.md) | 在相关研究中检查到期条件，从结论回查原文，从新增证据反查改判及未变项 |
+| 七期 A · 交易公共能力 | [共享计算与服务验证](2026-12-16-trading-core-validation.md) | 服务与研究入口共用交易计算，部署状态独立核验 |
+| 七期 B · 外部交易员 | [验证记录](2026-12-17-research-trader-validation.md) | 按授权研究外部地址，保留批次、回放与历史复查依据 |
+| 七期 C · 个人交易 | [个人复盘与反例](2026-12-17-research-self-validation.md) | 支持事前计划、持仓调整、纪律核对、反查与跨会话复查 |
+| 七期 D1 · 本人账户 | [使用说明](../../skills/research-self/usage.md#accounts) · [隔离验证](2026-12-17-research-self-validation.md#accounts) | 支持三家账户登记，Hyperliquid 按指定账户复查，一次一个窗口 |
 | 专业扩展 · 预留 | 行业、加密货币、宏观、事件 | 根据独立研究需求逐项启用，事件研究按需扩展 |
 | 后续 | 持续跟踪与反馈 | 任务外定时检查与通知尚未接入 |
 

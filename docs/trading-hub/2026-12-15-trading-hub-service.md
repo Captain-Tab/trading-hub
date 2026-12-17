@@ -2,7 +2,7 @@
 
 [返回总体架构](architecture.md) · [资料库](2026-12-14-trading-hub-research-data.md) · [采集](2026-12-14-trading-hub-research-collect.md)
 
-> **状态**　交易员发现、持仓监控、单次查询和模拟对账已有 Node.js 实现。第 4 节描述待设计的研究接入。本文按仓库代码说明能力，不推断服务器的启用状态。
+> **状态**　交易员发现、持仓监控、单次查询和模拟对账已有 Node.js 实现。第 4 节区分已接入的成交研究和待接入的监控快照。本文按仓库代码说明能力，不推断服务器的启用状态。
 
 ## 1. 服务之间怎样传递信息
 
@@ -20,7 +20,7 @@ HYPE-copy 每轮数据来源
   Hyperliquid → 价格、合约规格 ──────┼→ 模拟对账 → 记录拟执行动作
   本地配置与状态 → 模拟余额、仓位 ───┘
 
-后续研究接入
+后续监控快照接入
   有来源的观察记录 → 按需只读采集 → 资料库 → 账号研究
 ```
 
@@ -54,7 +54,11 @@ HYPE-copy 每轮数据来源
 
 例如连续两次加仓后，读取者可能只看到最后一个信号。重新查询能取得最新状态，仍无法还原两笔成交。信号目录缺失时保留定时补查。旧设计稿中的执行设想以当前[单目标校验](../../service/HYPE-copy/process/mapping.mjs#L72)、[对账计算](../../service/HYPE-copy/process/reconcile.mjs)和[模拟提交边界](../../service/HYPE-copy/api/index.mjs#L224)为准。`would-place` 只表示拟下单。
 
-## 4. 研究端以后怎样使用服务数据
+## 4. 成交研究与监控快照
+
+[外部地址研究](../../skills/research-trader/SKILL.md)和[个人复盘](../../skills/research-self/SKILL.md)共用 [trading-data](../../service/lib/trading-data/index.mjs) 和 [replay](../../service/lib/trading-analysis/replay.mjs)。在本次授权范围内从本地读取，必要时按明确授权补取。交易原件写入 `data/trading.sqlite` 需要独立许可。个人计划及复盘在 `study/self/`，不由服务加载或同步到 VPS。外部监控地址不能用于认定本人身份。
+
+### 监控快照的后续接入
 
 建议先支持一份经授权的持仓观察记录，复用采集与资料库的保存机制。当前没有自动导入、跨库联查或研究结果回写。
 

@@ -72,14 +72,19 @@ function pageBoundary(batch, cursor) {
 }
 
 // 只接受本次显式允许的完整响应类型。近期、快照和未经证实的分页均不证明全史覆盖。
-export async function collect(input, ctx, { save = false, extra: initial = [] } = {}) {
+export async function collect(input, ctx, { save = false, extra: initial = [], canContinue = () => true } = {}) {
   const scope = authorize(input, ctx, "read");
   const local = readWindow(scope, ctx, { extra: initial });
   const extra = [...initial], gaps = [], writes = [];
   if (save) authorize(scope, ctx, "save");
   if (!ctx.network) return { ...local, writes };
   authorize(scope, ctx, "network");
-  const fetchText = ctx.fetchText ?? fetchResearchText;
+  // 等待响应期间授权可能失效。停止后只交还此前已提交的回执。
+  const stopped = { phase: "blocked", reason: "restricted", writes };
+  const fetchText = body => {
+    requireValue(canContinue(), "restricted");
+    return (ctx.fetchText ?? fetchResearchText)(body);
+  };
   let snapshot;
   for (const kind of scope.kinds) {
     let units;
@@ -93,6 +98,7 @@ export async function collect(input, ctx, { save = false, extra: initial = [] } 
         const body = requestFor(scope, kind, mode, cursor);
         if (mode === "snapshot") snapshot ??= await fetchText(body);
         const response = mode === "snapshot" ? snapshot : await fetchText(body);
+        if (!canContinue()) return stopped;
         const snapshotTime = mode === "snapshot" ? ctx.now?.() ?? Date.now() : null;
         const raw = mode === "snapshot" ? JSON.stringify(snapshotRows(response, kind, snapshotTime, scope.account)) : response;
         const rows = parseOriginal(raw);
@@ -109,6 +115,7 @@ export async function collect(input, ctx, { save = false, extra: initial = [] } 
         const blocked = next === null;
         const more = !blocked && next > cursor;
         batch.cursor = { stream, next: more ? next : cursor };
+        if (!canContinue()) return stopped;
         if (save) {
           const result = saveBatch(batch, digest(batch), ctx);
           writes.push(result);
@@ -123,10 +130,12 @@ export async function collect(input, ctx, { save = false, extra: initial = [] } 
         if (page + 1 === MAX_PAGES) gaps.push(kind + ":page_limit");
       }
     } catch (err) {
+      if (!canContinue()) return stopped;
       const allowed = ["network_scope", "page_gap", "receipt_unknown", "invalid_batch", "wrong_account", "restricted"];
       gaps.push(kind + ":" + (allowed.includes(err.message) ? err.message : "fetch_or_storage_failed"));
     }
   }
+  if (!canContinue()) return stopped;
   const view = readWindow(scope, ctx, { extra });
   return { ...view, gaps: [...view.gaps, ...gaps], writes };
 }

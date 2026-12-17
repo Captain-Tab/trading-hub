@@ -58,6 +58,7 @@ service/HYPE-watch/log/
 /archive/
 /study/account/*/origin/x/
 /study/trader/
+/study/self/
 
 # Python 本地字节码
 __pycache__/

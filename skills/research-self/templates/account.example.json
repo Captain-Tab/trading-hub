@@ -1,0 +1,8 @@
+{
+  "id": "hl-main",
+  "name": "主账户",
+  "exchange": "hyperliquid",
+  "network": "mainnet",
+  "address": "",
+  "enabled": false
+}

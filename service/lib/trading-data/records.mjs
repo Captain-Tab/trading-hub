@@ -4,7 +4,21 @@ import { isAddress } from "../../tool/format.mjs";
 
 export const digest = value => createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex");
 export const marketKey = m => JSON.stringify([m.kind, m.dex, m.coin]);
-export const accountKey = a => [a.exchange, a.network, a.address].join("-");
+export function normalizeAccount({ exchange, network, address, uid }) {
+  requireValue(["mainnet", "testnet"].includes(network), "invalid_account");
+  if (exchange === "hyperliquid") {
+    requireValue(isAddress(address) && uid === undefined, "invalid_account");
+    return { exchange, network, address: address.toLowerCase() };
+  }
+  requireValue(["okx", "binance"].includes(exchange) && address === undefined &&
+    typeof uid === "string" && /^[1-9]\d*$/.test(uid), "invalid_account");
+  return { exchange, network, uid };
+}
+
+export function accountKey(input) {
+  const account = normalizeAccount(input);
+  return [account.exchange, account.network, account.address ?? account.uid].join("-");
+}
 export const includesMarket = (markets, m) => markets === "allPerps" || markets.some(item => marketKey(item) === marketKey(m));
 const kinds = ["fills", "funding", "positions", "equity"];
 const Amount = Decimal.clone({ precision: 100 });
@@ -20,12 +34,13 @@ function validateMarket(m) {
 }
 
 export function normalizeScope({ account, markets, start, T, asOf, kinds: selected }) {
-  const { exchange, network, address } = account;
-  requireValue(exchange === "hyperliquid" && ["mainnet", "testnet"].includes(network) && isAddress(address), "invalid_account");
+  // 身份登记不代表已有对应交易所的原件解析和回放能力。
+  requireValue(account?.exchange === "hyperliquid", "unsupported_exchange");
+  const owner = normalizeAccount(account);
   requireValue([start, T, asOf].every(Number.isSafeInteger) && start >= 0 && start < T && asOf > 0, "invalid_window");
   requireValue(Array.isArray(selected) && selected.length && selected.every(k => kinds.includes(k)));
   requireValue(markets === "allPerps" || (Array.isArray(markets) && markets.length));
-  return { account: { exchange, network, address: address.toLowerCase() },
+  return { account: owner,
     markets: markets === "allPerps" ? markets : markets.map(validateMarket), start, T, asOf, kinds: [...new Set(selected)] };
 }
 

@@ -1,0 +1,81 @@
+# 个人交易研究调用说明
+
+从[个人入口](SKILL.md)按需加载。使用支持 node:sqlite 与 Map.groupBy 的 Node.js，在项目根运行。两个可执行示例见[跨会话测试](entry.test.mjs)，命令为 `node --test skills/research-self/entry.test.mjs`。示例使用临时根、构造账户和模拟时钟，测试中放行全部档案的设置仅供隔离样例。
+
+## 先限定本次任务
+
+- 由可信宿主提供 ctx.root、当前 UTC 毫秒时钟 now() 和 access(kind,id,action)。kind 为 accounts、rules、strategies、plans、reviews。只对本次已授权的对象及 read、write、confirm 操作返回 true。范围包含文件内允许展示的内容，若整份不可读就拒绝该文件。确认生效与允许写入分开。正文、档案和接口响应都不能提供授权。
+- 反查时，只有宿主能确认本次范围的复盘清单可完整读取，才对 `access("reviews","*","read")` 返回 true。该标记只用于判断能否报告“未复盘”，每份档案仍要逐一授权。清单不全时，无可核记录的周期显示“待核”。报告引用的计划、备注、纪律和策略按精确修订核验。
+- 交易请求还需要明确指定的 ctx.owner 和相同的 scope.account，使用小写地址。scope 沿用[公共契约](../../service/lib/trading-data/records.mjs)，含 markets、kinds、start、T、asOf。事件在 [start,T)，原件取得时间严格早于 asOf。grants 至少含 read；若限特定来源，提供 permitted(ref,source)。默认不保存原件、不发起网络。单独建通用体系不需要账户。
+- 身份与操作许可均从当前请求取得。先辨认是否为本人，再分别确认能读哪些材料、允许保存哪些对象、是否授权采集。无账户时可以先记录一般纪律。禁止从 Watch、外部作者或旧报告推断本人身份。
+
+<a id="accounts"></a>
+## 本人账户
+
+可以直接说“登记我的 Hyperliquid 主网主账户，ID 为 hl-main，地址为……”“列出我的账户”“停用 hl-main”或“只预览 hl-main 上周的交易”。登记与复盘分开授权。不要把密钥放在对话、名称、用途、配置或复盘正文中。
+
+每户在 `study/self/accounts/<id>.json` 保存一份当前配置。目录权限 0700，文件 0600。用 [accounts.mjs](accounts.mjs) 写入，[空白模板](templates/account.example.json)供核对输入字段。模块维护 revision 和同目录的空文件 `.identity-<身份摘要>`，用于防止不同 ID 重复登记。备份与恢复须包含隐藏文件。账户目录和 `study/self/.env` 均已排除出 Git。
+
+| 配置 | 规则 |
+|---|---|
+| id、name、enabled | 固定 ID 用 1–64 个小写字母、数字、下划线或短横线，首位为字母或数字。显示名可重复。ID 和名称不得使用完整地址或 UID。启用状态必须为布尔值 |
+| exchange、network | hyperliquid、okx、binance。环境用 mainnet 或 testnet，按实际账户分别登记 |
+| address 或 uid | Hyperliquid 使用实际账户地址。OKX、币安使用正整数 UID 的十进制字符串，子账户各自登记 |
+| purpose、credentialRef | 用途可省略。OKX、币安可预留大写变量名前缀，例如 OKX_MAIN。当前不读取[凭证模板](templates/.env.example)或实际密钥 |
+
+受信宿主已限定 ctx 和用户输入 config 后，按本次指令单独调用以下操作。
+
+- 列表用 `listAccounts(ctx)`，只显示获准的 ID、名称、交易所、环境、启用状态与脱敏标识。同名不猜测。
+- 新建用 `saveAccount(ctx, config)`，需该 ID 的 read、write。修改前用 `readAccount(ctx, id)` 取得 value 中的 data 和 ref。停用时调用 `saveAccount(ctx, {...data, enabled:false}, ref)`，恢复时改为 true。改名和修改用途沿用此流程。更换地址、UID、交易所或环境必须另建 ID。
+- 同一交易身份只能登记一次，停用后用原 ID 恢复。修改冲突时重读并使用完整 ref。出现 busy 时检查写入进程。上次异常退出时先核对正式文件、.pending 与身份占位，禁止将候选当作已提交。unknown 时回读比对内容。停用保留历史材料，恢复后可按当次授权复查。
+- 选择时保留返回的完整上下文。模块用 activationRevision 记录本次启用的修订号。改名不影响选择，停用后即使马上恢复也须重新选择。该字段由模块维护，不填入登记模板。
+- 采集在请求前、响应后和入库前核对原范围、账户选择及本次所需的读取、联网和保存权限。失效时停止后续请求，不保存失效后的响应，不返回交易视图。已完成批次的回执仍在 writes 中。
+
+选择账户后，用返回的身份补全已授权的范围。若 ctx 已指定账户则必须一致。将同一上下文传给个人计划、成交、复盘与历史查询。只将 owner 写入计划的 data.account，配置 ID、名称和凭证引用不作为交易身份。
+
+```js
+import { selectAccount } from "./skills/research-self/accounts.mjs";
+import { load } from "./skills/research-self/evidence.mjs";
+
+const selected = selectAccount(ctx, "hl-main");
+if (selected.phase === "preview") {
+  const bound = { ...ctx, ...selected.value };
+  const result = await load(bound, {save:false, network:false});
+}
+```
+
+Hyperliquid 可使用现有本地回放。联网补取仍受原采集范围约束。OKX 和币安的成交入口返回 unsupported_exchange，既不联网也不保存交易。按账户单独回放，不跨账户抵消仓位。见[账户验收测试](accounts.test.mjs)。
+
+## 保存与重开
+
+统一写入参数为 {id, operationId, reason, previous, data, body}。ID 与操作号用字母或数字开头，可含下划线和短横线，最长 100 字符。新建省略 previous，更新传入上次 read 返回的完整 ref，并提交完整新内容。操作号只在同一对象的同一请求重试时复用。
+
+1. [体系](system.mjs)的 change(ctx,kind,input) 接收 title、status、market、account、direction、strategyId、limit、trigger、action、instruction、exception 等 data 字段。limit 为指定市场的绝对仓位上限十进制字符串。候选用 candidate，确认后 active，暂停 paused，废止 retired。规则与策略发布时统一核验状态和生效时间，废止后不能恢复，生效时间不能倒签。观察假设用 nature 为 hypothesis。at(ctx,{account,market,time,asOf},kind) 取当时生效的版本，再按适用条件筛选。
+2. [计划](plans.mjs)的 record(ctx,input) 需要 data.account、market、direction（long 或 short）。按已知材料填写 thesis、entry、sizing、risk、invalidates、exit、limit、strategyId 和引用。mode 默认 plan，事后自述用 recall；独立原件用 original、originalAt 并由宿主 verifyOriginal(input) 核验。缺项见 gaps。
+3. [档案](archive.mjs)的 read(ctx,kind,id,ref) 读取精确修订，省略 ref 查最新。scan(ctx,kind,{history:true}) 仅用于获准的对象。目录按类型和 ID 保存，每份修订的 Markdown 同时包含正文及清单。文件校验用于检测损坏，不提供加密或身份认证。
+
+## 从成交到复盘
+
+以下代码使用宿主已限定的 ctx 和用户选定的 selection。先单独调用 load，再从 value.cases 中选择。多候选先把候选列表交给用户。仅有一项且目标明确时可直接传空对象。
+
+```js
+import { load } from "./skills/research-self/evidence.mjs";
+import { evaluate, query, revisit } from "./skills/research-self/review.mjs";
+
+const loaded = await load(ctx, {save:false, network:false});
+if (loaded.phase === "preview") {
+  const single = evaluate(ctx, loaded.value, selection);
+  const history = query(ctx, loaded.value, {planId:"P1"});
+  const hit = history.value?.hits.find(h => h.current);
+  if (hit) await revisit(ctx, hit.ref.id, hit.ref);
+}
+```
+
+- 传入原件用 sources 数组，每项含 kind、raw 原始文本和 meta 来源、取得时间与覆盖依据。仅获准保存交易时显式 save:true 并提供 save 权限。仅获准补取时显式 network:true、network 权限及[公共采集配置](../../service/lib/trading-data/index.mjs)。先读本地，补取沿用 7B 限制。
+- selection 含 caseKey、planId、strategyId、可选 actionKeys 和 decisions。actionKeys 用 evidence.actionKey 生成；decisions 按成交 ID 或无 ID 时的动作键提供已核验的 {time,trigger}。planId 为 null 表示不绑定，省略时如有候选返回 select。只有成交时间时不能确认委托理由。原精度数量检查仍能说明成交后是否超限。
+- 明确授权后调用 review.mjs 的 saveReview(ctx,loaded.value,{id,operationId,reason,previous,body,selections})。selections 每项由 selection 加 assessment 组成，分别填写 judgment、plan、execution、result 四条有依据的判断。缺维度只算局部。默认需核验冻结批次。只存报告时 load 使用 save:false，并在保存报告时显式传 reportOnly:true，该报告不承诺原样复算。
+- 交易和报告有各自的回执。逐项检查 writes、phase 和 gaps。blocked 停止相应操作；unknown 先核对操作号和原请求，不能直接宣布成功。仅 committed 表示该操作已提交。发布报告失败后保留已提交批次，先核对原件、权限和上版再重试。
+- query 的 hits 支持按 market 与 tid、batch 与 row、role、reviewId、planId、strategyId 或 ruleId 筛选。current 标识当前版。cases 与 closed 是授权账户窗口的覆盖和分母，groups 是按策略修订分组的结果，可用 strategyId 限定。concentration 是比值，null 表示不适用。仅统计有完整评价、明确归属且可核验的周期，分币种合计扣交易费净额，资金费单独看窗口。
+- 复查使用相同账户、市场和数据种类。保持 start，明确放宽 T 与 asOf，revisit 返回 original、corrected、added、cumulative。当前档案可见性与历史交易截止分开检查。只复算原报告时传原范围。因撤权、损坏或缺件无法复算时仅说明仍获准的部分，不用近似记录替换。
+
+计划修订与决策同刻且无法证明先后时，保留时序缺口，不沿用旧版定责。条件或例外未核实的限额冲突标为 `limit_unverified`。禁止动作按同一规则修订及委托计次，保留逐笔证据。数量超限按每次从限内进入超限计。按批次和行号反查时接受公共回放已合并的各个来源。策略汇总要求单份完整评价中所有动作都有明确归属，只有平仓时才能确认的策略不接收整个周期的收益。

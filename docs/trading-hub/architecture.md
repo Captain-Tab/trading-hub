@@ -248,6 +248,7 @@ research-agent 选择需要回答的问题和可用 Skill
 
 [个人入口](../../skills/research-self/SKILL.md)允许从空白体系、未成交计划或历史成交开始。用户指定本人账户后才读取对应的 Hyperliquid 合约交易。计划和纪律按当时可知的修订分别核对。仅有成交时间时，委托动机仍未知。
 
+- **当前画像**　[个人体系说明](../../skills/research-self/references/system.md)约定在 `study/self/system/` 下用 `profile.md` 汇总特征与入口，`experience.md` 对照成功、失败与反例，`suggestions.md` 跟踪建议及验证标准。三份本机私档由个人研究 Skill 按授权维护。历史证据保留在复盘修订中，生效状态以 `rules/` 和 `strategies/` 为准。
 - **存储**　交易原件经单独授权进入公共交易库。个人策略与纪律在 `study/self/system/`，计划在 `study/self/plans/`，复盘在 `study/self/reviews/`。这些本地私档排除出 Git。建立计划无需保存成交。
 - **关联**　复盘记录选中成交的批次、行号、动作角色及对应计划和规则修订。整窗批次用于复算。反查以当前有效修订计覆盖，同笔多次评价只计一次。原件缺失时保留获准查看的报告并说明复算限制。
 - **改判**　区分判断、计划、执行和结果。按策略修订及单位检验反例，保留旧结论和新增证据，用户确认后才更新纪律。见[调用说明](../../skills/research-self/usage.md)与[验收记录](2026-12-17-research-self-validation.md)。

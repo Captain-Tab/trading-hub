@@ -11,6 +11,7 @@ description: 登记和选择本人的 Hyperliquid、OKX、币安账户，管理�
 
 - 登记、列出、改名、停用或恢复本人账户，读[账户说明](usage.md#accounts)。只登记用户明确指定的账户。按固定 ID 选择，同名先列出脱敏候选。不要索要或展示密钥。
 - 明确要求同步本人 Hyperliquid 合约成交和资金费到本机时，用[独立同步命令](usage.md#sync)。仅查看画像或复盘时不自动运行。
+- 查看或更新个人画像、交易经验或改进建议时，读[个人体系](references/system.md)。从 `study/self/system/profile.md` 进入，按需查看经验、建议和获准的历史复盘。
 - 查看或修改策略、纪律，读[体系](references/system.md)。
 - 记录计划、当前调整或事后说明，读[计划](references/plans.md)。
 - 分析一次操作、未平仓片段或完整交易，读[个人复盘](references/review.md)。先取本地证据，再按交易和动作核对。明确研究最新成交时按[同步说明](usage.md#sync)使用 loadLatest，授权不足不自动补取。

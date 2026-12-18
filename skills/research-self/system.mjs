@@ -66,3 +66,43 @@ export function conflicts(rules,action,trigger) {
     data.nature !== "hypothesis" && ["forbid","require"].includes(data.instruction));
   return new Set(new Set(matching.map(r=>r.data.instruction)).size>1 ? matching.map(r=>r.id) : []);
 }
+
+// 数量约束优先，只有不含上限的明确禁止动作才是整笔禁令。
+export function ruleConstraint(data) {
+  if (data.exception || data.nature==="hypothesis") return null;
+  if (data.limit !== undefined) return "quantity";
+  return data.instruction==="forbid" && data.action ? "forbid" : null;
+}
+
+// 权限覆盖来自宿主，不能从扫描到的规则数量反推。
+export function checkTrade(ctx,target) {
+  const coverage=ctx.ruleCoverage;
+  if (!["full","partial"].includes(coverage)) return blocked("restricted");
+  if (!Number.isSafeInteger(target.time) || !Number.isSafeInteger(target.asOf) || !owns(ctx,target.account)) {
+    return blocked("missing_context");
+  }
+  const rows=at(ctx,target);
+  if (rows.phase!=="preview") return rows;
+  const gaps=coverage==="partial" ? [...rows.gaps,"partial"] : rows.gaps;
+  const relevant=rows.value.filter(({data})=>data.nature!=="hypothesis" &&
+    applies(data,target)!=="不适用" && (!data.action || data.action===target.action));
+  const certain=({data})=>applies(data,target)==="适用" && !data.exception && matchesTrigger(data,target.trigger);
+  const disputed=conflicts(relevant.filter(certain),target.action,target.trigger);
+  const checks=[];
+  for (const row of relevant) {
+    const {data,ref,id}=row;
+    if (data.trigger && target.trigger && !matchesTrigger(data,target.trigger)) continue;
+    let result="证据不足";
+    if (disputed.has(id)) result="规则冲突";
+    else if (certain(row)) {
+      const constraint=ruleConstraint(data);
+      if (constraint==="forbid") result="按当前纪律不可执行";
+      else if (constraint==="quantity" && target.after!=null) {
+        validateLimit(target.after);
+        result=new Decimal(target.after).gt(data.limit) ? "按当前纪律不可执行" : "未超数量上限";
+      }
+    }
+    checks.push({ref,result});
+  }
+  return preview(checks,gaps);
+}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {publish,read} from "./archive.mjs";
 import {local,account,market,source,fills} from "./fixture.mjs";
-import {change} from "./system.mjs";
+import {change,checkTrade} from "./system.mjs";
 import {record} from "./plans.mjs";
 import {load} from "./evidence.mjs";
 import {evaluate,saveReview} from "./review.mjs";
@@ -163,4 +163,32 @@ test("S08 禁止加仓按同一委托计一次，逐笔与再次超限证据保�
   assert.equal(r.value.actions.length,7);
   assert.deepEqual(r.value.violations.filter(v=>v.rule.id==="ban").map(v=>v.oid),["11","99"]);
   assert.deepEqual(r.value.violations.filter(v=>v.rule.id==="cap").map(v=>v.tid),["2","6"]);
+});
+
+test("16 19 决策至实际减仓之间采纳，不能追溯",async t=>{
+  const ctx=local(t);
+  let previous=null;
+  for (const [time,decision] of [[2,"adopted"],[16,"candidate"],[19,"adopted"]]) {
+    const result=record({...ctx,now:()=>time},{id:"P",operationId:"p"+time,reason:"演练",previous,
+      data:{account,market,direction:"long",mode:"plan",decision,thesis:String(time)}});
+    assert.equal(result.phase,"committed");
+    previous=result.ref;
+  }
+  const view=await load(ctx,{sources:[source([fills[0],{...fills[1],sz:"5",closedPnl:"50"}])]});
+  const inspect=time=>evaluate(ctx,view.value,{planId:"P",decisions:{"2":{time}}}).value.actions[1];
+  assert.equal(inspect(18).plan.thesis,"2");
+  assert.equal(inspect(19).plan,null);
+  assert.equal(inspect(20).plan.thesis,"19");
+});
+
+test("07 同一规则在事前和实际加仓后判定一致",async t=>{
+  const ctx={...local(t),ruleCoverage:"full"};
+  add(ctx,"cap",{action:"increase",instruction:"forbid",limit:"10"});
+  const result=await assess(ctx,[row(1,0,8),row(2,8,9),row(3,9,11)]);
+  for (const [index,after] of [[1,"9"],[2,"11"]]) {
+    const target={account,market,action:"increase",time:19,asOf:20,after};
+    const preview=checkTrade(ctx,target).value[0];
+    const actual=result.value.actions[index].checks[0];
+    assert.equal(preview.result==="按当前纪律不可执行",actual.result==="违反");
+  }
 });

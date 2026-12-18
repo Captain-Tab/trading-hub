@@ -18,6 +18,8 @@ export function record(ctx,input) {
   });
   if (output.phase !== "committed") return output;
   const gaps = required.filter(key=>!data[key]);
+  // 交易研究已按决策时点核对过，计划写权不能扩大纪律读取范围。
+  if (data.decision !== undefined) return {...output,gaps};
   const rules = at(ctx,data);
   if (rules.phase==="blocked") return {...output,gaps:[...gaps,rules.reason]};
   for (const {id,data:rule} of rules.value) {
@@ -38,6 +40,7 @@ export function match(ctx,target,catalog) {
   for (const row of value) {
     if (target.planId && row.id !== target.planId) continue;
     if (subject(row.data)!==subject(target)) continue;
+    if (["candidate","rejected"].includes(row.data.decision)) continue;
     const time = row.data.mode === "original" ? row.data.originalAt : row.recordedAt;
     if (row.data.mode === "recall" || time >= target.time) {
       notes.push({ref:row.ref,kind:row.data.mode==="recall" ? "recall" : time===target.time ? "uncertain" : "later"});
@@ -45,6 +48,10 @@ export function match(ctx,target,catalog) {
     }
     const prior = candidates.get(row.id);
     if (!prior || prior.time<=time) candidates.set(row.id,{time,row});
+  }
+  // 取消先参与选版，再移除，避免恢复已失效的旧版。
+  for (const [id,{row}] of candidates) {
+    if (row.data.decision==="cancelled") candidates.delete(id);
   }
   // 同刻变更可能已经替代旧版，不能从旧版推断本次动机。
   const uncertain = notes.filter(note=>note.kind==="uncertain");

@@ -4,6 +4,7 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { openOrdersRequest } from "../../lib/hyperliquid/index.mjs";
 import { installFetchProxy } from "../../lib/WARP/index.mjs";
 import { sendWithRetry } from "../../lib/notify.mjs";
 
@@ -76,11 +77,7 @@ export const fetchClearinghouseState = (env, address, dex = "") => {
   if (dex) body.dex = dex;
   return infoPost(env, body);
 };
-export const fetchFrontendOpenOrders = (env, address, dex = "") => {
-  const body = { type: "frontendOpenOrders", user: address };
-  if (dex) body.dex = dex;
-  return infoPost(env, body);
-};
+export const fetchFrontendOpenOrders = (env, address, dex = "") => infoPost(env, openOrdersRequest(address, dex));
 export const fetchUserFills = (env, address) => infoPost(env, { type: "userFills", user: address });
 
 // ---------- 模块级共享限流（多地址聚合 QPS 受控，一处 429 全员退避）----------

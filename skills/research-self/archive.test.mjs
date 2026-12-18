@@ -112,3 +112,9 @@ test("S20 发布后清理前中断可回读同一回执，其他硬链接仍拒�
   linkSync(file(ctx,2),join(ctx.root,"other.tmp"));
   assert.equal(read(ctx,"rules","R1").phase,"blocked");
 });
+
+test("16 直接发布本人决定也须本次明确确认",t=>{
+  const ctx={...local(t),access:(_,id,action)=>action!=="confirm"};
+  const input={...first,data:{mode:"plan",decision:"adopted"}};
+  assert.equal(publish(ctx,"plans",input).phase,"blocked");
+});

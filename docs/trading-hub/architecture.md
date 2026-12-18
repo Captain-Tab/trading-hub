@@ -65,6 +65,7 @@ trading-hub/
 │   ├── research-agent/     通用研究、决策支持和关联机会发现     六期 B
 │   ├── research-company/   公司研究                             已实现
 │   ├── research-trader/    外部交易员画像、复盘与历史复查       七期 B
+│   ├── research-trade/     行情、交易选择与判断复查             八期
 │   ├── research-self/      本人账户、纪律、计划与执行复盘       七期 D1
 │   ├── research-account/   账号研究                             已实现
 │   ├── research-source/    资料解读与比较                       已实现
@@ -87,6 +88,7 @@ trading-hub/
 | 这类企业应该查什么 | [research_knowledge](2026-12-15-trading-hub-research-knowledge.md) | 方法、行业、公司阶段 | 调查问题、指标定义、证据要求和反例 |
 | 现有证据足以支持论点吗 | [research_analysis](2026-12-15-trading-hub-research-analysis.md) | 研究问题、方法版本、可用证据和计算结果 | 分项判断、支持与反对证据、未知项、证伪条件 |
 | 投资逻辑是否成立，哪些机会值得跟踪 | [research-agent](#research-agent) | 目标、约束、各对象的研究判断 | 研究倾向、风险与情景、优先级、暂缓原因和复查条件 |
+| 行情怎么看、开仓还是等待、持仓如何调整 | [research-trade](../../skills/research-trade/SKILL.md) | 市场、期限、证据截止、授权 | 市场论证、行动比较、失效条件与复查 |
 | 这个地址实际做了什么，哪些做法值得验证 | [research-trader](../../skills/research-trader/SKILL.md) | 账户、市场、时间窗与本次授权 | 操作链、分项金额、反例与改判条件 |
 | 我为什么开仓、有没有遵守纪律、方法需要改吗 | [research-self](../../skills/research-self/SKILL.md) | 本人计划、当时生效的规则、获准成交和反例 | 四维评价、证据引用、复盘覆盖及修订建议 |
 | 哪些交易员值得观察，发生了什么 | [service](2026-12-15-trading-hub-service.md) | 交易所数据、目标配置 | 候选报告、持仓变化、通知和模拟记录 |
@@ -296,3 +298,12 @@ research-agent 选择需要回答的问题和可用 Skill
 | 后续 | 持续跟踪与反馈 | 任务外定时检查与通知尚未接入 |
 
 [服务架构与研究接入](2026-12-15-trading-hub-service.md)可独立推进。各专题中的设计状态按成文时间保留。查看当前能力先读本页，查算法、字段和验证条件再进入对应专题。
+
+
+## 第八期交易研究
+
+[市场指引](../../skills/research-trade/references/market.md) 调用 tools/market-data/perp.py 取得公开合约数据。仅按授权写 data/market.sqlite 的独立 perp 快照，同名证券和合约不共用数据。单纯查价不写判断。交易所只读请求受限流和本次预算约束。
+
+[决策指引](../../skills/research-trade/references/decision.md) 调用 service/lib/trading-analysis/scenarios.mjs 复算风险和价格路径。本人授权后才用 trading-data/current.mjs 分别查看 native、xyz 账户状态及全部委托。当前状态不触发历史同步，不向公开搜索发送账户信息。Watch 保留自己的离场过滤。
+
+通用判断归入 study/research/。本人规则与计划由 [research-self](../../skills/research-self/usage.md#交易研究对接) 管理。交易研究核对当时生效的正式纪律，候选建议不能代表本人采纳。后续研究核对判断，真实执行另按权限复盘。没有常驻任务、下单或自动撤单。

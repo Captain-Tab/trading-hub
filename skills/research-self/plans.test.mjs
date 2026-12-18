@@ -60,3 +60,50 @@ test("S06 限额条件或例外待核时不报告确定冲突",t=>{
   assert.ok(result.gaps.includes("limit_unverified:A"));
   assert.ok(result.gaps.includes("limit_unverified:B"));
 });
+
+test("16 未采纳建议不影响选择，拒绝与取消不同",t=>{
+  const ctx=local(t);
+  let previous=null;
+  function save(time,decision) {
+    const result=record({...ctx,now:()=>time},{...plan,previous,operationId:"d"+time,data:{...data,mode:"plan",decision}});
+    assert.equal(result.phase,"committed");
+    previous=result.ref;
+  }
+  save(2,"adopted");
+  save(16,"candidate");
+  assert.equal(match(ctx,{...target,time:16}).value.recordedAt,2);
+  assert.equal(match(ctx,{...target,time:19}).value.recordedAt,2);
+  save(20,"rejected");
+  assert.equal(match(ctx,target).value.recordedAt,2);
+  save(21,"candidate");
+  save(22,"adopted");
+  assert.equal(match(ctx,target).value.recordedAt,22);
+  save(23,"cancelled");
+  assert.equal(match(ctx,target).value,null);
+  assert.equal(match(ctx,{...target,planId:null}).phase,"preview");
+  assert.equal(match(ctx,{...target,time:19}).value.recordedAt,2);
+});
+
+test("17 24 只存建议不探查纪律，不得倒签或自行确认",t=>{
+  const ctx={...local(t),access:(kind,id,action)=>{
+    assert.equal(kind,"plans");
+    return action!=="confirm";
+  }};
+  const input={...plan,data:{...data,decision:"candidate",mode:"plan"}};
+  const saved=record(ctx,input);
+  assert.equal(saved.phase,"committed");
+  assert.deepEqual(record(ctx,input).ref,saved.ref);
+  assert.equal(match(ctx,{...target,time:400}).value,null);
+  for (const extra of [{decision:"adopted"},{originalAt:10},{decision:"bad"}]) {
+    const result=record(ctx,{...input,operationId:"b",previous:saved.ref,data:{...input.data,...extra}});
+    assert.equal(result.phase,"blocked");
+  }
+});
+
+test("16 候选不能剥掉决定字段作为旧格式直接生效",t=>{
+  const ctx={...local(t),access:(_,id,action)=>action!=="confirm"};
+  const candidate=record(ctx,{...plan,data:{...data,mode:"plan",decision:"candidate"}});
+  const attempt=record(ctx,{...plan,operationId:"next",previous:candidate.ref});
+  assert.equal(attempt.phase,"blocked");
+  assert.equal(match(ctx,{...target,time:400}).value,null);
+});

@@ -182,6 +182,13 @@ export function publish(ctx,kind,input,validate = () => {}) {
   let installed = false;
   try {
     if (!allowed(ctx,kind,id,"write") || !allowed(ctx,kind,id,"read")) return blocked("restricted");
+    if (kind==="plans" && data?.decision !== undefined) {
+      if (!["candidate","adopted","rejected","cancelled"].includes(data.decision) ||
+          data.mode !== "plan" || data.originalAt !== undefined) return blocked("invalid_decision");
+      if (data.decision !== "candidate" && !allowed(ctx,"plans",input.id,"confirm")) {
+        return blocked("confirmation_required");
+      }
+    }
     const system = kind === "rules" || kind === "strategies";
     if (system && data?.status !== "candidate" && !allowed(ctx,kind,id,"confirm")) return blocked("confirmation_required");
     requireValue(validId(operationId) && typeof reason === "string" && reason.trim() &&
@@ -197,6 +204,10 @@ export function publish(ctx,kind,input,validate = () => {}) {
     if (saved) return saved.requestHash === hash ? committed(saved.ref) : blocked("operation_conflict");
     const parent = rows.at(-1);
     if (parent ? !sameRef(parent.ref,previous) : previous !== null) return blocked("conflict");
+    // 已进入决策流程的链不能用无状态旧格式跳过本人确认。
+    if (kind==="plans" && parent?.data.decision !== undefined && data.decision === undefined) {
+      return blocked("decision_required");
+    }
     const recordedAt = now(ctx);
     requireValue(Number.isSafeInteger(recordedAt) && recordedAt >= (parent?.recordedAt ?? 0));
     validate(parent,recordedAt);

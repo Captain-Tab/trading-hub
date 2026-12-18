@@ -111,7 +111,7 @@ def cli(run):
         sys.exit(f"无法完成查询：{error}")
 
 
-def snapshots(root, store, kind, key, value=None, version=None, as_of=None):
+def snapshots(root, store, kind, key, value=None, version=None, as_of=None, *, track_changes=False):
     """单事务提交完整快照，读取不建库。版本是规范 JSON 的 SHA-256。"""
     if store not in ("market", "company"):
         raise ValueError("无效数据库")
@@ -133,14 +133,34 @@ def snapshots(root, store, kind, key, value=None, version=None, as_of=None):
             db.execute("PRAGMA user_version=1")
         elif schema != 1:
             raise ValueError("未知库版本，保留原库")
+        cutoff = instant(as_of).isoformat() if as_of else None
         if value is not None:
             version = digest(value)
+            if track_changes and not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
+            collected = datetime.now(timezone.utc).isoformat()
             db.execute("INSERT OR IGNORE INTO snapshots VALUES(?,?,?,?,?)",
-                       (kind,key,version,datetime.now(timezone.utc).isoformat(),encode(value)))
+                       (kind,key,version,collected,encode(value)))
+        # 内容按摘要去重，另存变更顺序，避免 A→B→A 回读到 B。
+        if track_changes and (value is not None or version is None):
+            marker = kind+"-observation"
+            last = db.execute("""SELECT version,payload FROM snapshots WHERE kind=? AND subject=?
+                              AND (? IS NULL OR collected<?)
+                              ORDER BY collected DESC,rowid DESC LIMIT 1""",
+                              (marker,key,cutoff,cutoff)).fetchone()
+            if last and hashlib.sha256(last[1]).hexdigest() != last[0]:
+                raise ValueError("快照引用损坏")
+            prior = json.loads(last[1])["content"] if last else None
+            if value is None:
+                version = prior
+            elif prior != version:
+                change = {"content":version, "previous":last[0] if last else None}
+                db.execute("INSERT INTO snapshots VALUES(?,?,?,?,?)",
+                           (marker,key,digest(change),collected,encode(change)))
         row = db.execute("""SELECT version,collected,payload FROM snapshots WHERE kind=? AND subject=?
                           AND (? IS NULL OR version=?) AND (? IS NULL OR collected<?)
                           ORDER BY collected DESC,rowid DESC LIMIT 1""",
-                         (kind,key,version,version,as_of,instant(as_of).isoformat() if as_of else None)).fetchone()
+                         (kind,key,version,version,cutoff,cutoff)).fetchone()
         if not row:
             raise MissingSnapshot("缺少有效版本")
         if hashlib.sha256(row[2]).hexdigest() != row[0]:

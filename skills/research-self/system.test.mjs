@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readdirSync} from "node:fs";
 import {local,market,account} from "./fixture.mjs";
-import {at, change, conflicts} from "./system.mjs";
+import {at, change, checkTrade, conflicts} from "./system.mjs";
 import {publish,read} from "./archive.mjs";
 
 test("S01 个人体系为空，不建目录不查交易",t=>{
@@ -83,3 +83,33 @@ for (const kind of ["rules","strategies"]) {
     assert.equal(at(ctx,{time:311},kind).value.length,1);
   });
 }
+
+
+test("07 23 24 25 生效纪律、数量上限、覆盖不足与未知触发",t=>{
+  const ctx={...local(t),ruleCoverage:"full",now:()=>1};
+  const target={account,market,time:10,asOf:20,action:"add",after:"11"};
+  assert.equal(checkTrade({...ctx,ruleCoverage:null},target).phase,"blocked");
+  assert.deepEqual(checkTrade({...ctx,ruleCoverage:"partial"},target).gaps,["partial"]);
+  assert.deepEqual(checkTrade(ctx,target).value,[]);
+  for (const [id,rule] of Object.entries({cap:{limit:"10"},loss:{instruction:"forbid",trigger:"loss"},
+      idea:{nature:"hypothesis",limit:"1"}})) {
+    const data={market,title:id,status:"active",action:"add",...rule};
+    assert.equal(change(ctx,"rules",{id,operationId:id,reason:id,data}).phase,"committed");
+  }
+  const result=checkTrade(ctx,target).value;
+  assert.equal(result.length,2);
+  assert.equal(result.find(c=>c.ref.id==="loss").result,"证据不足");
+  assert.ok(checkTrade(ctx,{...target,trigger:"loss"}).value.every(c=>c.result==="按当前纪律不可执行"));
+  assert.ok(checkTrade(ctx,{...target,time:1}).gaps.includes("time_uncertain"));
+});
+
+test("07 带数量限制的禁止规则在限内与越限时遵循复盘口径",t=>{
+  const ctx={...local(t),ruleCoverage:"full",now:()=>1};
+  const data={title:"加仓上限",market,status:"active",action:"add",instruction:"forbid",limit:"10"};
+  assert.equal(change(ctx,"rules",{id:"cap",operationId:"one",reason:"上限",data}).phase,"committed");
+  const check=after=>checkTrade(ctx,{account,market,time:10,asOf:11,action:"add",after}).value[0].result;
+  assert.equal(check("9"),"未超数量上限");
+  assert.equal(check("10"),"未超数量上限");
+  assert.equal(check("11"),"按当前纪律不可执行");
+  assert.equal(check(undefined),"证据不足");
+});

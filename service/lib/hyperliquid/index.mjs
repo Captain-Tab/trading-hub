@@ -19,31 +19,51 @@ let lastStartAt = 0;
 function scheduleWaiters() {
   while (activeCount < CONCURRENCY && waiters.length) { activeCount += 1; waiters.shift()(); }
 }
-async function acquireSlot() {
-  await new Promise((resolve) => { waiters.push(resolve); scheduleWaiters(); });
+async function acquireSlot(deadline = Infinity) {
+  await new Promise((resolve,reject) => {
+    let timer;
+    const ready = () => { clearTimeout(timer); resolve(); };
+    if (deadline !== Infinity) {
+      const remaining = deadline-Date.now();
+      if (!(remaining>0)) return reject(new Error("deadline"));
+      timer = setTimeout(() => {
+        const index = waiters.indexOf(ready);
+        if (index<0) return;
+        waiters.splice(index,1);
+        reject(new Error("deadline"));
+      },remaining);
+    }
+    waiters.push(ready);
+    scheduleWaiters();
+  });
   const wait = Math.max(0, lastStartAt + MIN_INTERVAL_MS - Date.now());
+  if (Date.now()+wait >= deadline) {
+    releaseSlot();
+    throw new Error("deadline");
+  }
   if (wait > 0) await sleep(wait);
   lastStartAt = Date.now();
 }
 function releaseSlot() { activeCount = Math.max(0, activeCount - 1); scheduleWaiters(); }
 
 // POST info（带超时）；429/503 走退避重试，其余 HTTP 错误抛出
-async function postInfoWithRetry(body, attempt, raw) {
+async function postInfoWithRetry(body, attempt, raw, retries = MAX_RETRIES, timeout = REQUEST_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
     const res = await fetch(INFO_URL, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body), signal: controller.signal,
     });
     if (!res.ok) {
-      if (THROTTLE_STATUSES.has(res.status) && attempt < MAX_RETRIES) {
+      if (THROTTLE_STATUSES.has(res.status) && attempt < retries) {
         clearTimeout(timer); await sleep(backoffMs(attempt));
-        return postInfoWithRetry(body, attempt + 1, raw);
+        return postInfoWithRetry(body, attempt + 1, raw, retries, timeout);
       }
       const err = new Error(`HTTP ${res.status} info ${body.type}`); err.status = res.status; throw err;
     }
-    return raw ? res.text() : res.json();
+    // 响应体读完之前不能解除超时。
+    return await (raw ? res.text() : res.json());
   } finally { clearTimeout(timer); }
 }
 
@@ -52,6 +72,19 @@ async function postInfo(body, raw = false) {
   await acquireSlot();
   try { return await postInfoWithRetry(body, 0, raw); }
   finally { releaseSlot(); }
+}
+
+// 实时研究按实际请求记预算，排队计入截止时间，不隐式重试。
+export async function readInfoOnce(body, deadline) {
+  if (!["clearinghouseState","frontendOpenOrders","l2Book","metaAndAssetCtxs","candleSnapshot"].includes(body.type)) {
+    throw new Error("unsupported_query");
+  }
+  await acquireSlot(deadline);
+  try {
+    const remaining = deadline - Date.now();
+    if (!Number.isFinite(remaining) || remaining <= 0) throw new Error("deadline");
+    return await postInfoWithRetry(body, 0, true, 0, Math.min(remaining, REQUEST_TIMEOUT_MS));
+  } finally { releaseSlot(); }
 }
 
 // 研究端须在 JSON 数值转为浮点前保留原文。
@@ -82,3 +115,8 @@ export const fetchUserFillsByTime = (address, startTime) =>
     : fetchUserFills(address);
 // 资金费历史（startTime 起；逐条 delta.usdc 正=净收/负=净付），用于真实 PnL 修正（不在 closedPnl 内）
 export const fetchUserFunding = (address, startTime) => postInfo({ type: "userFunding", user: address, startTime });
+
+// Watch 和研究共用请求形状，各自保留限流和过滤语义。
+export function openOrdersRequest(user, dex = "") {
+  return {type:"frontendOpenOrders",user,...(dex ? {dex} : {})};
+}

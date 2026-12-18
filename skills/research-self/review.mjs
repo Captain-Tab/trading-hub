@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { requireValue } from "../../service/lib/trading-data/records.mjs";
 import { blocked, preview, publish, scan } from "./archive.mjs";
-import { at, applies, conflicts, matchesTrigger } from "./system.mjs";
+import { at, applies, conflicts, matchesTrigger, ruleConstraint } from "./system.mjs";
 import { match } from "./plans.mjs";
 export { query, revisit } from "./history.mjs";
 import { actionKey, fingerprint, frozen, select, verify } from "./evidence.mjs";
@@ -21,8 +21,9 @@ function checksFor(rows,action,target,trigger) {
     if (conflict.has(ref.id)) return {ref,result:"证据不足",reason:"规则冲突"};
     if (data.action && data.action!==action.role) return {ref,result:"不适用"};
     if (!matchesTrigger(data,trigger)) return {ref,result:"证据不足",reason:"触发条件未核实"};
-    if (data.limit && !data.exception) return {ref,...quantityCheck(action,data.limit)};
-    if (data.instruction==="forbid" && data.action && !data.exception) return {ref,result:"违反",breach:true,perOrder:true};
+    const constraint=ruleConstraint(data);
+    if (constraint==="quantity") return {ref,...quantityCheck(action,data.limit)};
+    if (constraint==="forbid") return {ref,result:"违反",breach:true,perOrder:true};
     return {ref,result:"证据不足",reason:"需核实语义与例外"};
   });
 }

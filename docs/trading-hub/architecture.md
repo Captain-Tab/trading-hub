@@ -302,6 +302,8 @@ research-agent 选择需要回答的问题和可用 Skill
 
 ## 第八期交易研究
 
+[交付指引](../../skills/research-trade/references/delivery.md) 在同一轮先给初步行情，再给重核后的判断，最后用本地 chart.py 从同一份公开行情快照输出 B 关键价位和 B10 阶梯式多空路径两张等宽字符图，直接展示在对话中，不生成图片。排版不访问网络、账户或研究库。仅查报价直接返回。
+
 [市场指引](../../skills/research-trade/references/market.md) 调用 tools/market-data/perp.py 取得公开合约数据。仅按授权写 data/market.sqlite 的独立 perp 快照，同名证券和合约不共用数据。单纯查价不写判断。交易所只读请求受限流和本次预算约束。
 
 [决策指引](../../skills/research-trade/references/decision.md) 调用 service/lib/trading-analysis/scenarios.mjs 复算风险和价格路径。本人授权后才用 trading-data/current.mjs 分别查看 native、xyz 账户状态及全部委托。当前状态不触发历史同步，不向公开搜索发送账户信息。Watch 保留自己的离场过滤。

@@ -12,6 +12,8 @@ def command(ctx,d,s,q):
     scope={k:s[k] for k in ("start","end") if k in s}
     if d["method"]=="x":
         require("start" in scope and "end" in scope)
+        if d.get("windows"):
+            scope.update(d["windows"][0])
         source=source_identity(d["sourceId"],ctx)
         scope.update(author=source["externalId"],handle=source["handle"],mode="all")
         return dict(resource="sync",action="preview",scope=scope,data=ctx.budget)
@@ -23,7 +25,9 @@ def command(ctx,d,s,q):
 def channel(q,ctx,d,s,run,stats):
     from .receipts import results
     op=child(run,q,d)
-    host=replace(ctx,step=op,refresh=q["action"]!="resume")
+    # 未结页沿用原游标，只有显式刷新或经预览裁剪的缺口才发起新扫描。
+    refresh=q.get("fetchMode")=="refresh" or bool(d.get("windows")) or d["method"]!="x"
+    host=replace(ctx,step=op,refresh=refresh and q["action"]!="resume")
     cmd=command(host,d,s,q)
     preview=read(cmd,host)
     if preview.get("pendingAttempt"):
@@ -48,4 +52,7 @@ def channel(q,ctx,d,s,run,stats):
     stats["checks"].extend(dict(issue,endpointId=d["id"]) for issue in r.get("issues",[]))
     if r.get("deferredImages"):
         stats.setdefault("deferredImages",{})[d["id"]]=r["deferredImages"]
-    return results(ctx,op,stats,d,q)
+    batch,missing=results(ctx,op,stats,d,q)
+    if len(d.get("windows",[]))>1:
+        missing.append(dict(endpointId=d["id"],reason="remaining_windows",unresolved=True,retry=True))
+    return batch,missing

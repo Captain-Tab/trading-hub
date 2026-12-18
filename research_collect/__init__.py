@@ -10,7 +10,10 @@ def execute(request, *, context=None):
         validate(request)
         encode(request)
         if request["resource"] == "collection":
-            from .collector import collect
+            if isinstance(request.get("scope"),dict) and {"postId","keywords"}.intersection(request["scope"]):
+                from .x_posts import collect_x as collect
+            else:
+                from .collector import collect
             with request_checks():
                 return collect(request, ctx)
         from .registry import manage

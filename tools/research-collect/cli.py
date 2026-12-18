@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--directory",type=Path)
     parser.add_argument("--grant",default="")
     parser.add_argument("--binding",default="")
-    parser.add_argument("--allow",choices=["local","paid","save"],action="append",default=[])
+    parser.add_argument("--allow",choices=["local","paid","save","public"],action="append",default=[])
     parser.add_argument("--budget")
     args=parser.parse_args()
     try:

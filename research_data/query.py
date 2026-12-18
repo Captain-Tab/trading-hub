@@ -150,10 +150,12 @@ def query(db,q):
             issues[str(exc)]+=1
             continue
         if not stats and len(out)==limit:
-            after=token(db,q,[snap,out[-1]["published"] or "",out[-1]["id"]])
+            # 游标沿用 SQL 排序键，展示时间可由同秒的官方原件细化。
+            after=token(db,q,[snap,last_published,out[-1]["id"]])
             break
         total+=1
         if not stats:
+            last_published=row["published"] or ""
             out.append(render(row,info,entry,q))
     filters=q.get("filters",{})
     windows=list(db.execute("SELECT * FROM windows"))

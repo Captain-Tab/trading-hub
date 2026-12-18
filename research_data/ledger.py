@@ -119,6 +119,8 @@ def native_item(db,ctx,key,raw,channel,status,attachments=()):
 def native_finish(db,ctx,result):
     if getattr(ctx,"step",""):
         row,d,state=check(db,ctx.step)
+        if "scannedWindow" in result:
+            state["scope"].update(result["scannedWindow"])
         state["phase"]=result["phase"]
         state["checks"]=result.get("issues",[])
         if result["phase"]!="complete":
@@ -223,6 +225,8 @@ def lookup(db,q):
         row=db.execute("SELECT state FROM collection_runs WHERE id=?",(q["runId"],)).fetchone()
         require(row,"not_found")
     answer=json.loads(row[0])
+    if answer.get("xRead") and "operationId" in q:
+        return dict(answer,requests=0,replayed=True,items=[])
     require("runId" in answer or "runId" in answer.get("result",{}),"operation_conflict")
     answer=recovered(db,answer)
     if "result" in answer:

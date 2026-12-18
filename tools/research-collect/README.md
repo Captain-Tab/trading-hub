@@ -46,3 +46,20 @@ JSON
 - 父回执中断后先用原 operationId 查账，出现 parent_pending 时用同一 runId 和新键续办未完成范围。没有下一页仍受限时不得重新购买。
 
 已授权读取的 SEC 双附件可供 [company-data 离线转换](../research.md#sec-archive)。缺件或无权时不重新发起采集。
+
+## X 单帖及搜索
+
+复用 collection 的 preview、commit 和逐请求绑定。下例是两个可独立预览的请求。
+
+```json
+{"resource":"collection","action":"preview","mode":"full","scope":{"postId":"2047766430322725265","thread":true}}
+```
+
+```json
+{"resource":"collection","action":"preview","mode":"full","scope":{"keywords":["NVIDIA Blackwell","Blackwell cancellations"],"maxRounds":2,"maxRequests":12,"seconds":30}}
+```
+
+- 宿主向 CLI 明确传 `--allow public` 才允许公开外取。执行时带同一请求的 manifest、唯一 operationId、`--grant collection.commit` 和针对实际提交 JSON 的 `--binding`。不同授权或资料修订需重新预览。默认临时，归档另需 storagePolicy=archive 和 `--allow save`。复用已有版本和获取记录，无需新增表。
+- scope 支持 UTC start/end、cutoff、asOf。搜索可用 handles 限定公开账号，输入不带 @。关键词按顺序、每轮一个，默认一轮、四次请求、30 秒。多轮总计至多 10 轮、100 次、120 秒。动态扩展时由宿主扣除已耗请求、轮次和时间。搜索不自动调用收费接口。
+- 此分支结果直接返回 phase、items、requests 和 gaps。搜索还带 rounds、candidates、stop 与 coverageComplete。按 ID、版本和 acquisitionId 回查。归档查账用 collection.get 加原 operationId，只返回回执。临时操作不留回执。unknown 时核对 attemptId，禁止重发。
+- 仅单帖在免费路径不足、明确获准时可加 `--allow paid`。宿主另传 `--budget`，包含 postId、经核对的单次费用上界 price、caps.usd（均为美元十进制字符串）、caps.posts（整数）。持久任务还需唯一 job，预留在该 job 累计。临时请求由宿主提供本次一次性可用余额，不能跨请求复用。费用未知不发起。账号区间和精确计数仍走 x-post sync 协议。

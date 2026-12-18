@@ -2,9 +2,11 @@
 import json
 import re
 import subprocess
+import time
 from .contracts import ROOT, Rejected, digest, encode, instant, require, unique
 from .storage import database, revision, advance, remember, previous, current
-from .versions import active, evidence, ingest
+from .versions import active, evidence
+from .x_observations import ingest_official
 from .sources import x_source
 from .safety import PrecheckRejected, issue
 
@@ -12,20 +14,26 @@ PAGE=10
 BRIDGE=ROOT/"tools/x-post/research-bridge.mjs"
 
 
-def bridge(action,**params):
+def bridge(action,*,deadline=None,**params):
+    timeout=45
+    if deadline is not None:
+        timeout=min(timeout,deadline-time.monotonic())
+        if timeout<=0:
+            raise subprocess.TimeoutExpired("x-api",0)
+        params["deadlineMs"]=int((time.time()+timeout)*1000)
     out=subprocess.run(["node",BRIDGE],input=encode(dict(action=action,**params)),
-                       capture_output=True,text=True,timeout=45)
+                       capture_output=True,text=True,timeout=timeout)
     require(out.returncode==0,"budget_exceeded" if action=="reserve" else "request_failed")
     return json.loads(out.stdout,object_pairs_hook=unique)
 
 
-def reserve(db,job,attempt,scope,caps,price,posts):
+def reserve(db,job,attempt,scope,caps,price,posts,*,deadline=None):
     require(isinstance(job,str) and job and isinstance(price,str) and re.fullmatch(r"\d+(\.\d+)?",price)
             and price.strip("0."),"approval_required")
     require(not db.execute("SELECT 1 FROM attempts WHERE id=?",(attempt,)).fetchone(),"commit_unknown")
     row=db.execute("SELECT * FROM jobs WHERE job=?",(job,)).fetchone()
     prior=dict(row) if row else dict(usd="0",posts=0)
-    total=bridge("reserve",previous=prior,caps=caps,price=price,posts=posts)
+    total=bridge("reserve",deadline=deadline,previous=prior,caps=caps,price=price,posts=posts)
     rev=advance(db)
     db.execute("""INSERT INTO jobs VALUES(?,?,?,?) ON CONFLICT(job) DO UPDATE SET
                   usd=excluded.usd,posts=excluded.posts,rev=excluded.rev""",
@@ -104,7 +112,13 @@ def commit_page(db,scope,response,at,attempt,refresh=False,ctx=None):
     if mode=="counts":
         count=response["meta"]["total_tweet_count"]
         require(type(count) is int and count>=0 and not response.get("errors"),"invalid_page")
-        return dict(count=count,phase="partial" if response["meta"].get("next_token") else "complete")
+        from .query import query
+        local=query(db,dict(resource="content",action="query",mode="stats",
+                    filters=dict(platform="x",sourceId=x_source(db,scope["author"]),
+                                 start=scope["start"],end=scope["end"])))
+        partial=bool(response["meta"].get("next_token"))
+        return dict(count=count,localCount=local["count"],phase="partial" if partial else "complete",
+                    countComplete=not partial,gaps=["count_page_pending"] if partial else [])
     if mode=="user":
         user=response["data"]
         require(valid_id(user["id"]) and user["username"].lower()==scope["handle"].lower())
@@ -140,7 +154,7 @@ def commit_page(db,scope,response,at,attempt,refresh=False,ctx=None):
     for key,data,raw in records:
         data=dict(data,sourceId=source)
         try:
-            _,status=ingest(db,key,data,at,raw=raw,channel="x-api",batch=attempt,rule=rule)
+            _,status=ingest_official(db,key,data,at,raw=raw,batch=attempt,rule=rule)
         except PrecheckRejected as exc:
             checks.append(issue(key,exc))
             issues.append((key,str(exc)))
@@ -151,6 +165,9 @@ def commit_page(db,scope,response,at,attempt,refresh=False,ctx=None):
                               ON CONFLICT(kind,id) DO UPDATE SET restricted=1""",(key,revision(db)))
             checks.append(issue(key,exc))
             issues.append((key,str(exc)))
+            continue
+        if status=="time_mismatch":
+            issues.append((key,status))
             continue
         if status=="conflict":
             issues.append((key,status))
@@ -259,6 +276,7 @@ def run(q,ctx):
             advance(db)
             result=commit_page(db,page,response,ctx.clock(),attempt,refresh,ctx)
             if page["mode"] in {"all","recent","timeline"}:
+                result["scannedWindow"]={k:page[k] for k in ("start","end")}
                 result["gaps"]=window_gaps(db,scope)
                 if result["gaps"] or plan_page(db,scope):
                     result["phase"]="partial"

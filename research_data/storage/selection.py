@@ -45,8 +45,15 @@ def selector(q,snap,last=None,fts=True,ids=None):
             args.extend(items)
     for field,op in (("start",">="),("end","<")):
         if field in filters:
-            where.append("v.published"+op+"?")
-            args.append(instant(filters[field]))
+            bound=instant(filters[field])
+            if field=="start" and bound[20:26]!="000000":
+                # 秒级 X 记录的实际下界在可见性检查时按官方原件校准。
+                where.append("""(v.published>=? OR (v.platform='x' AND v.published=?
+                              AND json_extract(v.payload,'$.precision')='second'))""")
+                args.extend([bound,bound[:19]+".000000Z"])
+            else:
+                where.append("v.published"+op+"?")
+                args.append(bound)
     if "end" in filters:
         where.append("v.published<>''")
     if last:

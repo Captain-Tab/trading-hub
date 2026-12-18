@@ -112,7 +112,7 @@ Skill 决定研究步骤、证据标准和交付方式。单独研究一家公�
 
 | 工具 | 负责的工作 | 使用边界 |
 |---|---|---|
-| [x-post](../../tools/x-post/README.md) | 识别账号、读取单帖、查询时间窗、分页续取 | 计数、时间线和全文覆盖分别记录，收费调用需当次预算 |
+| [x-post](../../tools/x-post/README.md) | 公开单帖、Thread、Article、关键词发现、账号窗口与续页 | 公开工具独立获取并输出统一 JSON。research_collect 负责本地优先、权限和预算，research_data 按授权归档，分别记录计数、时间线与全文覆盖 |
 | [source-check](../../tools/source-check/README.md) | 预检文本、文件和提取内容 | 通过检查不代表陈述属实 |
 | [research-collect](../../tools/research-collect/README.md) | 通过 JSON 请求管理入口、预览和执行采集 | 范围、权限、费用与留存策略分别核对 |
 | [research-data](../../tools/research-data/README.md) | 通过 JSON 请求读写资料、时间线和版本 | 原件读取、导出、永久清除分别授权 |

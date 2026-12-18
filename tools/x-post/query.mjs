@@ -38,8 +38,8 @@ export function inScope(post, scope) {
     at >= scope.from && at < scope.to;
 }
 
-export function api(path) {
-  return request(path, loadSettings());
+export function api(path, deadlineMs) {
+  return request(path, loadSettings(), deadlineMs);
 }
 
 export function pagePath(scope, cursor) {

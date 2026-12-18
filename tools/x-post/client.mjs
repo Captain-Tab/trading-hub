@@ -48,9 +48,11 @@ export function loadSettings() {
   return { token, threshold, proxy };
 }
 
-export function request(path, settings) {
+export function request(path, settings, deadlineMs) {
+  const timeout = deadlineMs === undefined ? REQUEST_TIMEOUT_MS : Math.min(REQUEST_TIMEOUT_MS, deadlineMs - Date.now());
+  if (!Number.isFinite(timeout) || timeout <= 0) throw Error("X 请求已超时");
   const args = [
-    "-q", "--silent", "--show-error", "--max-time", String(REQUEST_TIMEOUT_MS / 1000),
+    "-q", "--silent", "--show-error", "--max-time", String(timeout / 1000),
     "--write-out", "\n%{http_code}", "--config", "-",
   ];
   if (settings.proxy) args.push("--proxy", settings.proxy, "--noproxy", "");
@@ -58,7 +60,7 @@ export function request(path, settings) {
   const result = spawnSync("curl", [...args, API_ORIGIN + path], {
     encoding: "utf8",
     input: `header = ${JSON.stringify(`Authorization: Bearer ${settings.token}`)}\n`,
-    timeout: REQUEST_TIMEOUT_MS + 1000,
+    timeout: deadlineMs === undefined ? timeout + 1000 : timeout,
     maxBuffer: RESPONSE_LIMIT_BYTES,
   });
 

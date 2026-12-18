@@ -23,6 +23,10 @@ def indexed(db,scope,at):
 
 
 def window_covered(db,scope,route,endpoint,rev):
+    return missing_windows(db,scope,route,endpoint,rev)==[]
+
+
+def missing_windows(db,scope,route,endpoint,rev):
     """只用同一入口修订已结清的扫描区间证明覆盖，不看调用方筛选条件的写法。"""
     left,right=instant(scope["start"]),instant(scope["end"])
     if route["method"]=="x":
@@ -31,7 +35,7 @@ def window_covered(db,scope,route,endpoint,rev):
             (SELECT 1 FROM gaps g WHERE g.scope=w.scope AND g.amount>0)) LIMIT 1""",
             (route["locator"],right,left)).fetchone()
         if unresolved:
-            return False
+            return None
     latest={}
     for row in db.execute("""SELECT json_extract(status,'$.scope.start'),json_extract(status,'$.scope.end'),
                json_extract(status,'$.phase'),id FROM collection_steps
@@ -42,17 +46,20 @@ def window_covered(db,scope,route,endpoint,rev):
         if interval[0]>=right or interval[1]<=left or interval in latest:
             continue
         if row[2]!="complete":
-            return False
+            return None
         if "asOf" in scope and not db.execute("""SELECT 1 FROM collection_state
                 WHERE endpoint=? AND json_extract(progress,'$.step')=? AND checked<?""",
                 (endpoint,row[3],instant(scope["asOf"]))).fetchone():
             continue
         latest[interval]=row[3]
+    missing=[]
     for start,end in sorted(latest):
         if start>left:
-            return False
+            missing.append(dict(start=left,end=start))
         left=max(left,end)
-    return left>=right
+    if left<right:
+        missing.append(dict(start=left,end=right))
+    return missing
 
 
 def matches_material(scope,item):
@@ -185,3 +192,9 @@ def run(q,ctx):
             items=list(indexed(db,q.get("scope",{}),ctx.clock()))
             return dict(phase="complete",count=len(items),items=items)
         return coverage(db,q,ctx)
+
+
+def incremental_windows(ctx,scope,route,expected):
+    with database(ctx.root) as db:
+        require(revision(db)==expected,"stale_preview")
+        return missing_windows(db,scope,route,route["id"],route["revision"])

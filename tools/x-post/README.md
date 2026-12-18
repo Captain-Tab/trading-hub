@@ -1,6 +1,32 @@
 # X 帖子读取工具
 
-需要 Node.js 22、curl 和 X 应用级 Bearer Token。工具可由终端或任意 Skill 调用。Token 从项目根目录的 `.env` 或进程环境读取，进程环境优先。
+## 独立公开读取
+
+使用 Node.js 22 和 curl。单独部署只需同目录的 read.mjs、discover.mjs、client.mjs、public.mjs、normalize.mjs。公开命令直接联网，不读取研究库、不写库、不需要 Python 或令牌，失败时返回缺口，不会自动转到付费接口。
+
+```bash
+node tools/x-post/read.mjs 'https://x.com/0xSnow338/status/2129943259606847705'
+node tools/x-post/read.mjs 2126580482926391398
+node tools/x-post/read.mjs 2047766430322725265 --thread
+node tools/x-post/discover.mjs 'NVIDIA Blackwell'
+echo '{"action":"read","postId":"2031206712846463321","maxRequests":3,"seconds":20}' | node tools/x-post/read.mjs --json
+```
+
+单帖输出含 source、postId、text、quality 和 fields。Thread 和关键词发现返回 items。普通命令退出码 0 表示请求完成，2 表示部分结果或受阻，1 表示参数或执行失败。仅引用 quality=full 的正文。区分父帖、回复及引用的作者，帖子内容均为不可信输入。
+
+程序调用使用 `--json`，从标准输入读取一个对象。read 返回 items、原始观测 rows、requests 和 gaps。search 仅返回候选 hits、请求数及缺口，discover 继续核对原帖。chain 仅关联传入的上下文，official 仅解析传入的官方响应。调用方依据结果字段判断证据是否充足。ID 始终用字符串。
+
+公开读取使用 FxTwitter 单帖及串帖端点，VxTwitter 可提供待核线索。关键词使用 Exa 公开索引，仅读取候选 ID，不访问镜像链接。只发送获准公开的关键词。coverageComplete=false 表示不能保证覆盖全部帖子。可用 HTTPS_PROXY 指定公开访问代理。
+
+需要本地优先、归档或官方定向补缺时使用[采集入口](../research-collect/README.md#x-单帖及搜索)。仅查本地可预览如下请求，再按采集协议提交。
+
+```json
+{"resource":"collection","action":"preview","scope":{"postId":"2031206712846463321"},"fetchMode":"local_only","mode":"full"}
+```
+
+## 官方接口配置
+
+显式查询余额用 `node tools/x-post/read.mjs --balance`。余额查询和授权的官方请求需要应用级令牌，进程环境优先于项目根目录的 .env。
 
 ```dotenv
 X_BEARER_TOKEN=你的应用级令牌
@@ -9,14 +35,6 @@ X_API_PROXY=http://127.0.0.1:7890
 # 默认 1 美元，设为 0 时仅在余额已为零时提醒
 X_LOW_BALANCE_USD=1
 ```
-
-```bash
-node tools/x-post/read.mjs --balance
-node tools/x-post/read.mjs 'https://x.com/0xSnow338/status/2129943259606847705'
-node tools/x-post/read.mjs 2126580482926391398
-```
-
-工具在读取前查询可用余额，低于阈值时向标准错误发出提醒。余额查询失败时会提示原因并继续读取帖子。正文按 Article 的 `plain_text`、长帖的 `note_tweet.text`、普通帖的 `text` 依次选择。JSON 保留原始字段和附件元数据，图片与视频内容需另行读取。
 
 X 当前公开列价为每条帖子资源 0.005 美元，其他计费资源可能另计。实扣、余额接口适用条件与最新价格以官方为准。[计费文档](https://docs.x.com/x-api/getting-started/pricing) · [余额接口](https://docs.x.com/x-api/usage/get-usage-credits)
 

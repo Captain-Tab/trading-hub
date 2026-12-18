@@ -2,7 +2,7 @@
 from datetime import datetime
 from itertools import product
 from research_data.catalog import CATEGORIES, AUTHORITY
-from research_data.collection import relevant
+from research_data.collection import relevant, incremental_windows
 from research_data.safety import security_profile
 from research_data.contracts import require, instant, digest, Rejected
 from .registry import read, endpoints, source_identity
@@ -183,7 +183,16 @@ def prepare(q,ctx):
     historical="asOf" in s and instant(s["asOf"])<=instant(ctx.clock())
     empty="start" in s and instant(s["start"])>=instant(s["end"])
     needed=mode!="local_only" and not historical and not empty and (mode=="refresh" or bool(gaps))
-    routes=[{k:d[k] for k in ("id","revision","sourceRevision","reason","save","access","securityProfile")} for d in choices]
+    if needed and mode=="auto" and "start" in s:
+        for d in choices:
+            if d["method"]!="x" or d["reason"]:
+                continue
+            windows=incremental_windows(ctx,s,d,rev)
+            if windows:
+                d["windows"]=windows
+            elif windows==[]:
+                d["reason"]="window_scanned"
+    routes=[{k:d[k] for k in ("id","revision","sourceRevision","reason","save","access","securityProfile","windows") if k in d} for d in choices]
     plan=dict(scope=s,candidates=candidates,coverage=coverage,gaps=gaps,endpoints=routes,revision=rev,
               requests=sum(3 if d["method"]=="sec" else int(d["method"]!="local")
                            for d in choices if not d["reason"]) if needed else 0,

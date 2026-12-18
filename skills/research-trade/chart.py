@@ -56,13 +56,60 @@ def market(bars, ref, levels):
     return "\n".join(lines)
 
 
-def route(plan, close, ref):
+STAGES = ("触发", "第一目标", "第二目标", "第三目标")
+
+
+def plan_price(raw):
+    try:
+        return price(raw)
+    except ValueError:
+        return None
+
+
+def checked_plan(plan, side):
+    targets = plan.get("targets", [])
+    if not isinstance(targets, list) or len(targets) >= len(STAGES):
+        raise ValueError("目标数量异常")
+    entry, stop = plan.get("entry"), plan.get("stop")
+    previous = plan_price(entry)
+    boundary = plan_price(stop)
+    errors = []
+
+    def advances(start, end):
+        return end > start if side == "long" else end < start
+
+    if entry is not None and previous is None:
+        errors.append("入场价无效，方案不可执行")
+        entry = None
+    if stop is not None and (boundary is None or
+                             (previous is not None and not advances(boundary, previous))):
+        errors.append("止损无效，方案不可执行")
+        stop = None
+
+    # 保留原编号，下一目标只与上一个有效价比较。观察路径不以触发价代替入场。
+    checked = []
+    for index, raw in enumerate(targets, 1):
+        value = plan_price(raw)
+        if value is None or (previous is not None and not advances(previous, value)):
+            errors.append(f"TP{index} 价格、方向或顺序无效")
+            checked.append(None)
+            continue
+        checked.append(raw)
+        previous = value
+    return dict(entry=entry, stop=stop, targets=checked, errors=errors)
+
+
+def plans(data):
+    return {side: checked_plan(data[side], side) for side in ("short", "long") if data.get(side)}
+
+
+def route(plan, close, ref, checked):
     if not plan:
         return "无确认条件", [None] * 3
     trigger = price(plan["trigger"])
     condition = plan["condition"]
-    targets = plan.get("targets", [])
-    if not isinstance(targets, list) or len(targets) > 2 or not 0 < len(condition) <= 12:
+    targets = checked["targets"]
+    if not 0 < len(condition) <= 12:
         raise ValueError("确认条件或目标数量异常")
 
     def meets(value):
@@ -72,7 +119,11 @@ def route(plan, close, ref):
     status = "等待" if close is not None else "缺收盘数据"
     if close is not None and meets(close):
         status = "上根已确认" if meets(ref) else "上根满足，现价未满足"
-    values = [trigger, *(price(t) for t in targets)]
+    if checked["errors"]:
+        status += " · " + "，".join(checked["errors"])
+    values = [trigger, *(price(t) if t else None for t in targets)]
+    if len(values) == len(STAGES) and values[-1] is None:
+        values.pop()
     return f"{status} · {cell(condition)} {trigger}", values + [None] * (3 - len(values))
 
 
@@ -84,8 +135,9 @@ def paths(data, ref, bars):
     if not bars:
         return "**B10 · 多空路径**\n\n缺收盘数据，暂不展示路径。"
     close = price(bars[-1]["c"])
-    plans = [data.get(side) for side in ("short", "long")]
-    routes = [route(plan, close, ref) for plan in plans]
+    checked = plans(data)
+    sides = ("short", "long")
+    routes = [route(data.get(side), close, ref, checked.get(side)) for side in sides]
     symbol = data["history"]["symbol"].split(":")[-1]
     values = [v for _, points in routes for v in points if v is not None]
     if not values:
@@ -109,11 +161,13 @@ def paths(data, ref, bars):
     lines.extend(["", pair("🔴 空头路径", "🟢 多头路径", 10, 10), "",
                   centered(str(ref)), centered("◉")])
     previous = [0, 0]
-    for stage, points in enumerate(zip(routes[0][1], routes[1][1])):
+    depth = max(len(points) for _, points in routes)
+    for stage in range(depth):
+        points = [row[stage] if stage < len(row) else None for _, row in routes]
         offsets = [3 * (stage + 1) + round(9 * abs(v - ref) / span)
                    if v else previous[i] + 3 for i, v in enumerate(points)]
         if not any(points):
-            name = ("触发", "第一目标", "第二目标")[stage]
+            name = STAGES[stage]
             lines.append(centered(f"{name} · 证据不足"))
             continue
         for step in (1, 2):
@@ -122,18 +176,18 @@ def paths(data, ref, bars):
         left, right = points
         lines.append(pair(f"{left}  ●" if left else "证据不足",
                           f"●  {right}" if right else "证据不足", *offsets))
-        stem = "│" if stage < 2 else " "
-        lines.append(pair(f"{change(left, ref)}  {stem}" if left else "",
-                          f"{stem}  {change(right, ref)}" if right else "", *offsets))
+        stems = ["│" if stage + 1 < len(row) else " " for _, row in routes]
+        lines.append(pair(f"{change(left, ref)}  {stems[0]}" if left else "",
+                          f"{stems[1]}  {change(right, ref)}" if right else "", *offsets))
         labels = []
-        for plan, point in zip(plans, points):
+        for side, point in zip(sides, points):
             if not point:
                 labels.append("")
             elif stage:
-                labels.append(("第一目标", "第二目标")[stage - 1])
+                labels.append(STAGES[stage])
             else:
                 labels.append({"收盘低于": "跌破确认", "收盘高于": "突破确认"}.get(
-                    plan["condition"], "条件确认"))
+                    data[side]["condition"], "条件确认"))
         lines.append(pair(*labels, *offsets))
         previous = offsets
     lines.extend(["```", f"做空 · {routes[0][0]}  ", f"做多 · {routes[1][0]}"])
@@ -159,4 +213,5 @@ def render(data):
 
 
 if __name__ == "__main__":
-    print(render(json.load(sys.stdin)))
+    data = json.load(sys.stdin)
+    print(json.dumps(plans(data), ensure_ascii=False) if sys.argv[1:] == ["--plans"] else render(data))

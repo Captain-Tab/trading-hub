@@ -114,3 +114,53 @@ class ChartTest(unittest.TestCase):
         data["history"]["bars"][1]["s"] = "xyz:NVDA"
         with self.assertRaises(ValueError):
             chart.render(data)
+
+    def test_optional_third_target(self):
+        data = fixture()
+        self.assertNotIn("第三目标", chart.render(data))
+        data["short"]["targets"].append("78.00")
+        report = chart.render(data)
+        self.assertIn("78.00  ●", report)
+        self.assertEqual(report.count("第三目标"), 1)
+        self.assertEqual(report.count("╲"), 6)
+        data["long"]["targets"].append("82.00")
+        self.assertEqual(chart.render(data).count("第三目标"), 2)
+        data["short"]["targets"].append("77.00")
+        with self.assertRaises(ValueError):
+            chart.render(data)
+
+    def test_plan_and_chart_use_same_targets(self):
+        data = fixture()
+        data["short"].update(entry="79.60", stop="80.30")
+        data["long"].update(entry="80.80", stop="80.00")
+        guide = Path(chart.__file__).with_name("references") / "delivery.md"
+        command = guide.read_text().split("```sh\n")[1].split("```")[0]
+        for target, accepted in (("81.00", False), ("79.50", False), ("78.96", False), ("77.00", True)):
+            with self.subTest(target=target):
+                data["short"]["targets"] = ["79.20", "78.96", target]
+                report = chart.render(data)
+                self.assertEqual("第三目标" in report, accepted)
+                self.assertEqual("TP3" in report, not accepted)
+                self.assertIn("78.96  ●", report)
+                self.assertIn("●  81.40", report)
+                result = subprocess.check_output(
+                    ["bash", "-o", "pipefail", "-c", "input=/dev/stdin\n" + command],
+                    cwd=guide.parents[3], input=json.dumps(data), text=True)
+                short, long = map(json.loads, result.splitlines())
+                self.assertEqual([bool(x) for x in short["ratios"]], [True, True, accepted])
+                self.assertTrue(all(long["ratios"]))
+
+    def test_long_invalid_middle_and_observation(self):
+        data = fixture()
+        data["long"].update(entry="80.80", stop="80", targets=["81.10", "79", "82"])
+        report = chart.render(data)
+        self.assertIn("TP2", report)
+        self.assertNotIn("●  79\n", report)
+        self.assertIn("●  82", report)
+        self.assertIn("第三目标", report)
+        data["long"].update(stop="81")
+        self.assertIn("不可执行", chart.render(data))
+        self.assertIn("78.96  ●", chart.render(data))
+        data["long"] = dict(trigger="83", condition="回踩确认", targets=["81.10", "81.40"])
+        self.assertIn("●  81.10", chart.render(data))
+        self.assertIsNone(chart.plans(data)["long"]["entry"])

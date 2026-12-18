@@ -302,6 +302,8 @@ research-agent 选择需要回答的问题和可用 Skill
 
 ## 第八期交易研究
 
+日内开仓默认按波段分析。[波动计算](../../tools/market-data/volatility.py) 只读已有小时行情，输出 1h/4h 简单 ATR、24 小时振幅与同起点指定期限双向空间分布。research-trade 对照主要结构、失效依据、确认周期和成本筛选机会，可双向放弃。图中每侧仅展开优先方案，可选第三目标。分批结果复用 scenarios.mjs 的 outcome。
+
 [交付指引](../../skills/research-trade/references/delivery.md) 在同一轮先给初步行情，再给重核后的判断，最后用本地 chart.py 从同一份公开行情快照输出 B 关键价位和 B10 阶梯式多空路径两张等宽字符图，直接展示在对话中，不生成图片。排版不访问网络、账户或研究库。开仓分析最后并列多空方案和观望条件，沿用同一份报价、触发价与目标，逐目标复用 scenarios.mjs 的 risk 计算毛盈亏比。仅查报价直接返回。
 
 [市场指引](../../skills/research-trade/references/market.md) 调用 tools/market-data/perp.py 取得公开合约数据。仅按授权写 data/market.sqlite 的独立 perp 快照，同名证券和合约不共用数据。单纯查价不写判断。交易所只读请求受限流和本次预算约束。

@@ -9,6 +9,8 @@
 
 ## 最终交易计划
 
+日内开仓先简列持有期限、历史样本数、同窗上涨与下跌空间及正常波幅，解释最近价位能否支撑这笔交易。多候选时简列各区间、确认与取舍理由。下表和 B10 仅展开每侧优先方案，无合格方案说明放弃依据。表中止损与目标附相对入场的涨跌幅，图区百分比仍相对现价。分批时附退出比例、剩余保护和情景总收益。
+
 | 项目 | 做空 | 做多 |
 |---|---|---|
 | 当前状态 | 等待、已确认、放弃或不可执行 | 独立判断 |
@@ -17,33 +19,37 @@
 | 止损 SL | 价格、依据与触发口径 | 价格、依据与触发口径 |
 | 止盈 TP1 / 毛盈亏比 | 价格、依据、倍数 | 价格、依据、倍数 |
 | 止盈 TP2 / 毛盈亏比 | 价格、依据、倍数 | 价格、依据、倍数 |
+| 止盈 TP3（可选）/ 毛盈亏比 | 有依据时追加 | 有依据时追加 |
 | 放弃或改判 | 失效条件与复查时点 | 失效条件与复查时点 |
 
 - 表后用一句话写优先顺序、何时继续观望、计划有效期及撤销条件。互斥方案一边成交后提醒人工取消另一侧，过期、价格越过目标或事件变化先重核再重算。等待确认时不得给无条件挂单。未确认不能写成已开仓。
 - 入场和触发分开。不能把结构失效点自动当成已设置的止损。缺少可辩护的止损或入场时，标明该侧不可执行，写出缺口，相关盈亏比留空。没有目标依据就写证据不足。允许单列 1R、2R 假设测算，须标明推算和风险基准，不作为已验证压力、支撑或确认依据。不得为填表虚构另一侧方案。
 - 按 [risk](decision.md#计算) 对每个目标分别计算毛收益与毛风险之比，显示时保留两位小数。单目标倍数不能代表分批总回报。成本不全须注明未扣费用、滑点和资金费，不默认杠杆或仓位。证据不足、纪律冲突或预算耗尽且关键事实未核实，优先遵守不可执行限制，只列条件和核验点。
 
-开仓比较时用一次本地调用复算两侧。通过标准输入传同一份字符图 JSON，在已有 short / long 中仅为依据完整的方向补充十进制字符串 entry 和 stop。仅传公开测算参数。单位数量和乘数在比值中抵消，不代表建议下单量。缺参或方向错误的目标不报倍数。
+开仓比较时用一次本地调用复算两侧。通过标准输入传同一份字符图 JSON，在已有 short / long 中按已有依据分别补充十进制字符串 entry 和 stop。仅传公开测算参数。单位数量和乘数在比值中抵消，不代表建议下单量。图表和复算共用 chart.py 校验。多头止损低于入场，目标从入场起严格递增，空头相反。缺入场只校验目标间顺序，不拿触发价代替。止损无效时该侧不可执行，缺入场或止损不报倍数。无效目标按原编号留空并说明原因，不排序、不递补、不影响另一侧。分批目标有缺口时暂停整笔收益测算，先核对退出比例与剩余仓位。
 
 ```sh
+python3 -B skills/research-trade/chart.py --plans < "$input" |
 node --input-type=module -e '
+import Decimal from "decimal.js";
 import {readFileSync} from "node:fs";
 import {risk} from "./service/lib/trading-analysis/scenarios.mjs";
 const data = JSON.parse(readFileSync(0, "utf8"));
 for (const direction of ["short", "long"]) {
-  const {entry, stop, targets = []} = data[direction] ?? {};
-  const ratios = (Array.isArray(targets) ? targets.slice(0, 2) : []).map(target => {
+  const {entry, stop, targets = [], errors = []} = data[direction] ?? {};
+  const pct = price => new Decimal(price).minus(entry).div(entry).times(100).toFixed(2);
+  const ratios = targets.map(target => {
     if (!entry || !stop || !target) return null;
     try {
       const result = risk({direction, entry, stop, target, size:"1", multiplier:"1"});
-      return result.rewardRisk;
+      return {target, changePct:pct(target), rewardRisk:new Decimal(result.rewardRisk).toFixed(2)};
     } catch (error) {
       if (!["invalid_levels", "invalid_decimal", "zero_amount"].includes(error.message)) throw error;
       return null;
     }
   });
-  console.log(JSON.stringify({direction, ratios}));
-}' < "$input"
+  console.log(JSON.stringify({direction, errors, stopPct:ratios.some(Boolean) ? pct(stop) : null, ratios}));
+}'
 ```
 
 ## 计时
@@ -54,7 +60,7 @@ for (const direction of ["short", "long"]) {
 
 ## 字符图
 
-B 用字符阶梯和距离条按价格从高到低排列压力、现价、支撑，列明涨跌幅与历史或外推依据。B10 按已选阶梯式原稿，顶部显示标的与现价，有已核验状态时才传 state。以 ◉ 为起点，╱ ╲ 连接左右 ● 节点，左空右多，价格旁标涨跌幅。每层预留间距，按相对现价的绝对涨跌幅共用比例尺展开，依次比较条件、触发价、两级目标。两图共用标题、时间与参考价。直接展示标准输出，保留 text 代码围栏与空格，禁止转为 Markdown 表格，不生成图片或附件。
+B 用字符阶梯和距离条按价格从高到低排列压力、现价、支撑，列明涨跌幅与历史或外推依据。B10 按已选阶梯式原稿，顶部显示标的与现价，有已核验状态时才传 state。以 ◉ 为起点，╱ ╲ 连接左右 ● 节点，左空右多，价格旁标涨跌幅。每层预留间距，按相对现价的绝对涨跌幅共用比例尺展开，依次比较条件、触发价、两级目标及有依据的可选第三目标。两图共用标题、时间与参考价。直接展示标准输出，保留 text 代码围栏与空格，禁止转为 Markdown 表格，不生成图片或附件。
 
 只传已核实的公开字段。将下列输入和原样的 perp.history 结果合并为一个 JSON 对象（history 字段放完整结果），通过标准输入执行。不得为排版另取行情。
 
@@ -73,4 +79,4 @@ python3 -B skills/research-trade/chart.py < "$input"
 }
 ```
 
-价位按判断选择关键支撑和压力，历史位应有高低点或成交证据，外推只作观察。每侧提供最多两个有依据的目标，无依据省略，方向无计划可省略该侧。仅“收盘高于/收盘低于”按最后完整周期严格比较；复杂条件用简短文字（如“突破回踩企稳”），图中保留等待，详细条件和失效点写入正文。触发不代表成交。若无完整行情则隐藏 B10 路径。若输入异常或排版失败，说明缺口，保留可核验的文字与价位，不展示失效图。
+价位按判断选择关键支撑和压力，历史位应有高低点或成交证据，外推只作观察。每侧提供最多三个有依据的目标，无依据省略，方向无计划可省略该侧。仅“收盘高于/收盘低于”按最后完整周期严格比较；复杂条件用简短文字（如“突破回踩企稳”），图中保留等待，详细条件和失效点写入正文。触发不代表成交。若无完整行情则隐藏 B10 路径。若输入异常或排版失败，说明缺口，保留可核验的文字与价位，不展示失效图。

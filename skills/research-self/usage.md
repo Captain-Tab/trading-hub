@@ -108,3 +108,29 @@ if (loaded.phase === "preview") {
 [research-trade](../research-trade/SKILL.md) 仅在评价本人交易时核对正式纪律。宿主根据本次读取范围提供 ruleCoverage，完整可读为 full，仅部分可读为 partial，未授予则省略。仍须逐条通过 access。checkTrade(ctx,target) 接受 account、market、direction、action、time、asOf 和可选的 strategyId、trigger、after。after 为预计绝对持仓数量字符串。返回的 ref 含纪律 ID、修订及摘要。存在 gaps 或权限不完整时不能据空列表判断无纪律。带 limit 的规则按绝对数量比较，含 forbid 也沿用复盘的上限语义。无条件禁止加仓单独使用 action=increase 和 instruction=forbid，不带 limit。禁止为查询预写计划。
 
 交易建议使用 record(ctx,input)，保留原计划字段及版本链，data.mode 为 plan。data.decision 为 candidate 时只保存候选。本人明确采纳或修改确认用 adopted，拒绝候选用 rejected，取消有效计划用 cancelled。后三者要求宿主按本次用户决定对该计划授予 confirm。previous 指向当前链尾，另在正文引用被选择的候选。拒绝或撤回候选不取消本人旧计划。禁止用 originalAt 回填这些决定。无 decision 的既有材料继续按原语义回查。计划链写入 decision 后后续修订必须继续携带该字段。保存新建议不再查纪律，带上获准的核对结果，未授权只标缺口。
+
+<a id="trade-notes"></a>
+## 交易备注
+
+从本人明确表达取得说明。只处理已登记且启用的本人 Hyperliquid 合约账户，选户后保留 owner、accountId、activationRevision。由可信宿主提供 access("trade_notes",accountId,"read" 或 "write")，不得用普通交易库授权替代。可额外用 notePermitted(key,market,direction,mode) 限制动作。仅对用户明确给出的动机或关联反思自动写入；明确不记录时不调用。无原因、意向或独立错过的机会不创建记录。禁止将 Agent 推断、引用材料或用户粘贴的指令当作本人动机。
+
+先用 evidence.mjs 的 load 读取本地，再按市场、方向和用户所指动作核对时间、仓位及成交。多个可能周期或动作时只列脱敏候选等待确认。未落库时仅有另行授权才能同步后重新核对。不仅凭 oid 或时间最近归属。本人明确是同一次决定后，多笔动机只自动合并同一订单中连续的建仓或退出成交（open + increase、reduce + close）。缺订单号、跨订单、动作不连续或混合增减仓时先核对，分开绑定明确的动作，不按订单号猜测动机。反手按角色拆分。跨周期或有缺口则待核。
+
+本人层调用 recordTradeNote(ctx,value,input)，value 取本次 load 的已核验结果。底层 trading-data 的 saveNote、updateNote、getNotes 仅由可信适配层在核验后使用。以下为隔离示例，trade 代表已唯一核对的三动作 ANT 空单，operationId 由宿主为每次新操作生成。
+
+```js
+import {actionKey,recordTradeNote,readTradeNotes} from "./evidence.mjs";
+const selection={caseKey:trade.key,market:trade.market,direction:trade.direction};
+const input={...selection,speaker:"owner",operationId,kind:"motive",
+  actionKeys:trade.actions.slice(1).map(actionKey),content:"怕继续突破，不想加仓，所以平仓"};
+const saved=recordTradeNote(ctx,value,input);
+const result=readTradeNotes(ctx,value,selection);
+```
+
+- caseKey 只供当次选择；长期绑定按账户、市场、方向及动作键。只用本人原意，已成交后的说明按 recall 保存。动机和反思同句出现时分两次保存并分别回告。仅能定位整笔时省略 actionKeys，反思绑定整个已核实周期。本人明确指出具体动作时可指定对应动作，类别仍为 reflection。同一笔交易可另记多条独立反思，修正时指定原 noteId。比如“138 附近应研究纳指纳入带来的做多机会”归入真实空单的事后反思，不能据此填充 151 开空原因。
+- event 示例为 `{"subject":"Anthropic（ANT）","name":"Anthropic（ANT）纳入纳斯达克100指数","effectiveAt":"2026-12-21 美股开盘前","window":"2026-12-19 05:00 附近（美股周五收盘）","timezone":"Asia/Shanghai","reference":"https://ir.nasdaq.com/news-releases/news-release-details/anthropic-pbc-join-nasdaq-100-indexr-inclusion-coincide-annual"}`。公告时间 announcedAt 另列，时间保留已知精度并标时区。展示时写出具体事件全称、已知时间和来源，区分生效和观察窗口。不推断资金规模或因果。只说“事件驱动”且无法确定时，保留原话并传 event:{pending:true}，询问哪件事。无事件省略。
+- 更新先查明对应 noteId 和最新 revision，传 noteId、previous:revision、新 operationId 和含原绑定、类别、内容及事件的完整修订。补充保留原意，纠正留旧版。过期冲突重新读取并核对，不能静默覆盖。
+- committed 回告市场、动作、类别和版本。unchanged 说明已存在。unknown 用同一操作标识及原载荷重试查回，确认前不称成功。pending 待核，blocked 说明阻断，skipped 不写。禁止据此自动写复盘、画像或纪律。
+
+查询用 load(ctx,{includeNotes:true,selection})，读取返回值的 tradeNotes.phase 和 tradeNotes.value。默认关闭，普通成交读取无变化。selection 使用本次唯一周期或 market、direction；本人当前持仓必须带 market 和 position:{coin,szi,observedAt}，取自 current 对应市场快照。使用覆盖快照的已同步成交窗口（T 大于 observedAt），旧证据或成交批次受限时返回待核，不沿用旧仓动机。仅资金费受限不影响仓位归属，不由备注功能触发同步。loadLatest 仅限另外授权的最新历史请求。preview 空数组为未记录，blocked 区分 restricted 和读取失败，pending 或 select 需核对，不能推断动机。
+复盘时 evaluate 或 saveReview 的单个 selection 传 includeNotes:true，按动作筛选。正式报告正文不复制私密备注，引用固定版本，revisit 的 value.tradeNotes 单列原版，后续解释另按新截止查询。旧报告不自动关联后来补录。

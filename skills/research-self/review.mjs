@@ -4,7 +4,7 @@ import { blocked, preview, publish, scan } from "./archive.mjs";
 import { at, applies, conflicts, matchesTrigger, ruleConstraint } from "./system.mjs";
 import { match } from "./plans.mjs";
 export { query, revisit } from "./history.mjs";
-import { actionKey, fingerprint, frozen, select, verify } from "./evidence.mjs";
+import { actionKey, readTradeNotes, fingerprint, frozen, select, verify } from "./evidence.mjs";
 
 function quantityCheck(action,limit) {
   const before=new Decimal(action.before).abs(), after=new Decimal(action.after).abs();
@@ -90,7 +90,13 @@ export function evaluate(ctx,value,options={}) {
     const assessment=options.assessment;
     const complete=["judgment","plan","execution","result"].every(k=>
       typeof assessment?.[k]==="string" && assessment[k].trim());
-    return preview({assessment,complete,market:trade.market,direction:trade.direction,key:trade.key,full,actions,violations,motive,
+    const extra={};
+    if (options.includeNotes===true) {
+      const notes=readTradeNotes(ctx,value,{caseKey:trade.key,actionKeys:chosen.map(actionKey)});
+      if (notes.value) extra.tradeNotes=notes.value;
+      else gaps.add("trade_notes:"+notes.reason);
+    }
+    return preview({...extra,assessment,complete,market:trade.market,direction:trade.direction,key:trade.key,full,actions,violations,motive,
       orders:new Set(actions.map(a=>a.oid).filter(id=>id!=null)).size,
       net:full ? trade.net : null,settlement:trade.settlement ?? null},[...gaps]);
   } catch(e) { return blocked(e.message); }
@@ -103,7 +109,9 @@ function summarize(trade) {
     before:a.before,after:a.after,quantity:a.quantity,decisionTime:a.decisionTime,trigger:a.trigger,
     notes:a.notes,strategy:a.strategy,plan:a.plan?.ref,planCheck:a.plan?.result,checks:a.checks,
   }));
-  return {...trade,full:trade.full && trade.complete,actions};
+  const {tradeNotes,...rest}=trade;
+  const refs=tradeNotes?.map(({noteId,revision,actionKeys})=>({noteId,revision,actionKeys}));
+  return {...rest,...(refs?.length ? {tradeNoteRefs:refs} : {}),full:trade.full && trade.complete,actions};
 }
 
 export function saveReview(ctx,value,input) {
@@ -117,6 +125,7 @@ export function saveReview(ctx,value,input) {
     for(const options of selections) {
       const evaluated=evaluate(ctx,value,options);
       if (evaluated.phase!=="preview") return evaluated;
+      if (options.includeNotes && !evaluated.value.tradeNotes) return blocked("trade_notes_unavailable");
       cases.push(summarize(evaluated.value));
       for(const g of evaluated.gaps) gaps.add(g);
     }

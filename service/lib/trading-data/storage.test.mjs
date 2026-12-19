@@ -347,3 +347,72 @@ test("结算依据不因来源优先级丢失，手续费单位单独核对", t 
   assert.equal(different.records.length, 2);
   assert.equal(replay(readWindow(scope, ctx, { extra: [different] })).window.net, null);
 });
+
+import { syncChecks } from "./store.mjs";
+import * as notes from "./index.mjs";
+
+function noteStore(t) {
+  const ctx={...writable(t),accountId:"main",now:()=>150, noteAccess:()=>true};
+  const {ref}=saveBatch(prepare(),"initial",ctx);
+  syncChecks({...ctx,scope:{...scope,markets:"allPerps"}},["fills"]);
+  const db=new DatabaseSync(join(ctx.root,"data/trading.sqlite"),{readOnly:true});
+  t.after(()=>db.close());
+  const snapshot=()=>({
+    schema:db.prepare("PRAGMA user_version").get(),
+    rows:["batches","receipts","sync_checks"].map(table=>db.prepare("SELECT * FROM "+table).all()),
+    replay:replay(readWindow(scope,ctx)),
+  });
+  const binding={market,direction:"long",actionKeys:['["close","2"]'],refs:[ref]};
+  const input={...binding,operationId:"first",kind:"motive",content:"保护利润"};
+  return {ctx,db,snapshot,input,binding};
+}
+
+test("TN10 旧库首次备注不改交易事实",t=>{
+  const {ctx,db,snapshot,input}=noteStore(t);
+  const before=snapshot();
+  assert.equal(before.rows.length,3);
+  assert.equal(notes.saveNote(ctx,input).phase,"committed");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM trade_notes").get().n,1);
+  assert.deepEqual(snapshot(),before);
+});
+
+test("TN14 只读旧库及同地址外部读取隔离",t=>{
+  const {ctx,db,input,binding}=noteStore(t);
+  const view=readWindow(scope,ctx);
+  assert.deepEqual(notes.getNotes(ctx,binding).value,[]);
+  assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name='trade_notes'").get(),undefined);
+  assert.equal(notes.saveNote(ctx,input).phase,"committed");
+  const external={...ctx,noteAccess:undefined,includeNotes:true};
+  assert.equal(notes.getNotes(external,binding).reason,"restricted");
+  assert.deepEqual(readWindow(scope,external),view);
+});
+
+test("TN13 回滚、丢失回执及同操作恢复",t=>{
+  const {ctx,input,db}=noteStore(t);
+  const {noteId}=notes.saveNote(ctx,input);
+  const change={...input,noteId,previous:1,operationId:"second",content:"修正"};
+  let checks=0;
+  assert.equal(notes.updateNote({...ctx,noteAccess:()=>++checks===1},change).reason,"restricted");
+  const count=()=>db.prepare("SELECT COUNT(*) n FROM trade_notes").get().n;
+  assert.equal(count(),1);
+  const exec=DatabaseSync.prototype.exec;
+  let lost=true;
+  t.mock.method(DatabaseSync.prototype,"exec",function(sql){
+    const result=exec.call(this,sql);
+    if (lost && sql==="COMMIT") { lost=false; throw Error("lost"); }
+    return result;
+  });
+  assert.deepEqual(notes.updateNote(ctx,change),{phase:"unknown",operationId:"second"});
+  assert.deepEqual(notes.updateNote(ctx,change),{phase:"committed",noteId,revision:2});
+  assert.equal(notes.updateNote(ctx,{...change,content:"另一原因"}).reason,"operation_conflict");
+  assert.equal(count(),2);
+});
+
+test("备注绑定必须来自同一已落库周期",t=>{
+  const {ctx,input,db}=noteStore(t);
+  saveBatch(prepare(fills.map(row=>({...row,time:row.time+30,tid:String(Number(row.tid)+2)}))),"more",ctx);
+  for (const actionKeys of [['["close","never-existed"]'],['["open","1"]','["close","4"]'],['["open","2"]']]) {
+    assert.equal(notes.saveNote(ctx,{...input,actionKeys}).phase,"pending");
+  }
+  assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name='trade_notes'").get(),undefined);
+});

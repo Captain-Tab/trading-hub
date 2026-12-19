@@ -164,3 +164,4 @@ export async function collect(input, ctx, { save = false, extra: initial = [], c
   const view = readWindow(scope, ctx, { extra });
   return { ...view, gaps: [...view.gaps, ...gaps], writes };
 }
+export { saveNote, updateNote, getNotes } from "./notes.mjs";

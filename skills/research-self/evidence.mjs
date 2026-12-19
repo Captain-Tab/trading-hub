@@ -1,4 +1,8 @@
-import { collect, prepareBatch, readWindow, saveBatch } from "../../service/lib/trading-data/index.mjs";
+import { actionKey, marketCases } from "../../service/lib/trading-data/trade-cases.mjs";
+export { actionKey };
+import Decimal from "decimal.js";
+import { syncChecks } from "../../service/lib/trading-data/store.mjs";
+import { getNotes, saveNote, updateNote, collect, prepareBatch, readWindow, saveBatch } from "../../service/lib/trading-data/index.mjs";
 import { authorize, digest, marketKey, permitted, requireValue } from "../../service/lib/trading-data/records.mjs";
 import { owns } from "./accounts.mjs";
 import { syncSelected } from "./sync.mjs";
@@ -6,52 +10,6 @@ import { replay } from "../../service/lib/trading-analysis/replay.mjs";
 import { blocked, preview } from "./archive.mjs";
 
 const loaded = new WeakMap();
-const direction = position => position.startsWith("-") ? "short" : "long";
-const location = ref => [ref.evidence[0].batch,ref.evidence[0].row].join("/");
-
-export function actionKey(action) {
-  const {tid,role,original,row} = action;
-  return JSON.stringify([role,tid == null ? [original,row] : tid]);
-}
-
-function roles(action) {
-  const {batch,row,digest:original} = action.evidence[0];
-  const base = {...action,batch,row,original};
-  if (action.type === "reverse") return [
-    {...base,role:"close",direction:direction(action.before),after:"0",quantity:action.closed},
-    {...base,role:"open",direction:direction(action.after),before:"0",quantity:action.opened},
-  ];
-  return [{...base,role:action.type,direction:direction(action.after==="0" ? action.before : action.after)}];
-}
-
-// 直接按公共回放给出的周期引用取动作。未归入周期的片段不跨缺口拼接。
-function marketCases({market,actions,cycles,gaps}) {
-  const parts = actions.flatMap(roles);
-  const lookup = new Map(parts.map(a=>[location(a)+a.direction,a]));
-  const used = new Set();
-  const cases = cycles.map(c=>{
-    const selected = c.refs.map(ref=>lookup.get(location(ref)+c.direction));
-    requireValue(selected.every(Boolean),"missing_action");
-    selected.forEach(a=>used.add(a));
-    return {market,direction:c.direction,status:"closed",actions:selected,gaps:c.reason ? [c.reason] : [],
-      net:c.net,gross:c.gross,fees:c.fees,settlement:c.settlement};
-  });
-  const open = gaps.find(g=>g.reason==="open_end");
-  let fragment;
-  for (const a of parts) {
-    if (used.has(a)) { fragment=null; continue; }
-    if (!fragment || fragment.direction!==a.direction || fragment.actions.at(-1).after!==a.before ||
-        gaps.some(g=>g.time>fragment.actions.at(-1).time && g.time<=a.time)) {
-      fragment={market,direction:a.direction,status:"partial",actions:[],gaps:gaps.map(g=>g.reason),net:null};
-      cases.push(fragment);
-    }
-    fragment.actions.push(a);
-    if (open && location(open)===location(a) && a.after!=="0") fragment.status="open";
-    if (a.after==="0") fragment=null;
-  }
-  return cases.map(c=>({...c,key:digest([marketKey(market),c.direction,c.actions.map(actionKey)])}));
-}
-
 function build(view,ctx) {
   const result = replay(view);
   const cases = result.markets.flatMap(marketCases);
@@ -89,7 +47,7 @@ export function frozen(ctx,manifest) {
   return result.value;
 }
 
-export async function load(ctx,{sources=[],save=false,network=false}={}) {
+export async function load(ctx,{sources=[],save=false,network=false,includeNotes=false,selection}={}) {
   const writes=[];
   try {
     const scope=ownerScope(ctx);
@@ -121,6 +79,7 @@ export async function load(ctx,{sources=[],save=false,network=false}={}) {
       return {...blocked("collection_failed"),writes};
     }
     const result=build(view,ctx);
+    if (includeNotes===true) result.tradeNotes=readTradeNotes(ctx,result.value,selection ?? {});
     return {...result,phase:writes.length ? "committed" : "preview",writes};
   } catch (e) {
     return {...blocked(e.code ? "unavailable" : e.message),writes};
@@ -128,7 +87,7 @@ export async function load(ctx,{sources=[],save=false,network=false}={}) {
 }
 
 // 仅用于明确请求最新证据的研究。历史重放继续使用固定 asOf 的 load。
-export async function loadLatest(ctx) {
+export async function loadLatest(ctx,{includeNotes=false,selection}={}) {
   try {
     const scope=ownerScope(ctx);
     const clock=()=>ctx.now?.() ?? Date.now();
@@ -138,7 +97,7 @@ export async function loadLatest(ctx) {
     authorize(scope,ctx,"read");
     requireValue(owns(ctx,scope.account),"restricted");
     const current={...ctx,scope:{...scope,asOf:clock()+1}};
-    const result=await load(current);
+    const result=await load(current,{includeNotes,selection});
     return {...result,sync};
   } catch(e) { return blocked(e.code ? "unavailable" : e.message); }
 }
@@ -151,4 +110,74 @@ export function select(value,{caseKey,market,direction:side}={}) {
     caseKey:c.key,market:c.market,direction:c.direction,start:c.actions[0].time,end:c.actions.at(-1).time,
   }))};
   return preview(candidates[0]);
+}
+
+// 只从本人已核实的周期构造绑定，不接受对话直接提供的账户或批次。
+function noteContext(ctx,value,trade) {
+  const noteAccess=mode=>{
+    verify(ctx,value);
+    return Boolean(ctx.accountId && ctx.access?.("trade_notes",ctx.accountId,mode)===true &&
+      trade.actions.every(a=>ctx.notePermitted?.(actionKey(a),trade.market,trade.direction,mode) !== false));
+  };
+  return {...ctx,noteAccess};
+}
+
+export function recordTradeNote(ctx,value,input) {
+  if (input.refused || input.speaker!=="owner" || !input.content?.trim()) return {phase:"skipped"};
+  try {
+    verify(ctx,value);
+    const pending={phase:"pending",reason:"missing_evidence"};
+    const choice=select(value,input);
+    if (choice.phase==="select") return {phase:"pending",reason:"ambiguous",choices:choice.choices};
+    if (!choice.value) return pending;
+    const trade=choice.value;
+    if (trade.status==="partial" || trade.actions[0].before!=="0") return pending;
+    const whole=input.kind==="reflection" && input.actionKeys==null;
+    const keys=whole ? trade.actions.map(actionKey) : input.actionKeys;
+    if (!Array.isArray(keys) || !keys.length) return pending;
+    const actions=trade.actions.filter(a=>keys.includes(actionKey(a)));
+    if (actions.length!==new Set(keys).size) return pending;
+    const host=noteContext(ctx,value,trade);
+    requireValue(host.noteAccess("write"),"restricted");
+    host.tradeProof=digest(trade.actions);
+    const {operationId,noteId,previous,kind,content,event}=input;
+    const write=noteId==null ? saveNote : updateNote;
+    return write(host,{operationId,noteId,previous,kind,content,event,market:trade.market,
+      direction:trade.direction,actionKeys:keys});
+  } catch(e) { return blocked(e.code?"unavailable":e.message); }
+}
+
+export function readTradeNotes(ctx,value,selection) {
+  try {
+    verify(ctx,value);
+    const {position}=selection;
+    if (position) {
+      const {observedAt,szi,coin}=position;
+      const pending={phase:"pending",reason:"missing_evidence"};
+      const market=selection.market;
+      if (!ctx.scope.kinds.includes("fills") || !market || coin!==(market.dex ? market.dex+":" : "")+market.coin ||
+          !Number.isSafeInteger(observedAt) || observedAt>=ctx.scope.T ||
+          !(syncChecks(ctx,[],{current:true}).fills>=ctx.scope.T)) return pending;
+      const open=value.cases.filter(c=>c.status==="open" && marketKey(c.market)===marketKey(market));
+      const last=open[0]?.actions.at(-1);
+      if (open.length!==1 || open[0].actions[0].before!=="0" || last.time>observedAt ||
+          !new Decimal(last.after).eq(szi) || (selection.caseKey && selection.caseKey!==open[0].key)) return pending;
+      // 同方向同数量重开时，旧回放也能匹配快照，须核对当前落库动作。
+      // 只核对成交。受限的成交批次可能隐藏平仓和重开，资金费权限不决定持仓归属。
+      const scope={...ctx.scope,kinds:["fills"]};
+      const view=readWindow(scope,{...ctx,scope});
+      if (view.gaps.includes("restricted")) return pending;
+      const stored=build(view,ctx).value;
+      const active=stored.cases.find(c=>c.status==="open" && c.key===open[0].key);
+      if (!active || digest(active.actions)!==digest(open[0].actions)) return pending;
+      selection={...selection,caseKey:open[0].key};
+    }
+    const choice=select(value,selection);
+    if (!choice.value) return choice;
+    const trade=choice.value;
+    const keys=trade.actions.map(actionKey);
+    const {actionKeys=keys,versions}=selection;
+    requireValue(actionKeys.every(k=>keys.includes(k)),"unknown_action");
+    return getNotes(noteContext(ctx,value,trade),{market:trade.market,direction:trade.direction,actionKeys,versions});
+  } catch(e) { return blocked(e.code?"unavailable":e.message); }
 }

@@ -175,7 +175,11 @@ function projectEntries(out, entries, included) {
   }
 }
 
-export function readWindow(input, ctx, { refs, extra = [], savedKeys } = {}) {
+export function readWindow(input, ctx, options) {
+  return windowFromStore(input,ctx,options);
+}
+
+function windowFromStore(input, ctx, { refs, extra = [], savedKeys } = {}, transaction) {
   const scope = authorize(input, ctx, "read");
   requireValue(!refs || !extra.length, "frozen_input");
   const coverage = Object.fromEntries(scope.kinds.map(k => [k, { complete: false, sources: [] }]));
@@ -204,7 +208,7 @@ export function readWindow(input, ctx, { refs, extra = [], savedKeys } = {}) {
     }
     mergeBatch(entries, batch, ref, scope);
   };
-  if (!refs || refs.length) database(ctx.root, false, db => {
+  const loadBatches = db => {
     if (!db) return;
     for (const kind of scope.kinds) {
       const query = db.prepare("SELECT ref,payload FROM batches WHERE account=? AND kind=? AND observed<? ORDER BY observed,ref");
@@ -214,7 +218,11 @@ export function readWindow(input, ctx, { refs, extra = [], savedKeys } = {}) {
         add(JSON.parse(row.payload), row.ref);
       }
     }
-  });
+  };
+  if (!refs || refs.length) {
+    if (transaction) loadBatches(transaction);
+    else database(ctx.root, false, loadBatches);
+  }
   if (refs) requireValue(selected.size === batches.size, "unavailable_evidence");
   for (const batch of extra) add(batch, digest(batch));
   // 先在同一可见快照内判冲突，再投影事件窗口，避免时间修订恰好跨越截止线。
@@ -233,11 +241,14 @@ export function readWindow(input, ctx, { refs, extra = [], savedKeys } = {}) {
 }
 
 // 空页也记录查询截止时间，不能把它当作完整覆盖证明或分页进度。
-export function syncChecks(ctx, completed = []) {
+export function syncChecks(ctx, completed = [], {current=false} = {}) {
   const scope = authorize(ctx.scope, ctx, completed.length ? "save" : "read");
   const account = accountKey(scope.account);
   return database(ctx.root, completed.length > 0, db => {
     if (!db) return {};
+    // 当前持仓不能借用截止点之后才到达的同步结果。
+    if (current && db.prepare("SELECT 1 FROM batches WHERE account=? AND kind='fills' AND observed>=? LIMIT 1")
+      .get(account,scope.asOf)) return {};
     if (completed.length) {
       db.exec("CREATE TABLE IF NOT EXISTS sync_checks(account TEXT,kind TEXT,until INTEGER,PRIMARY KEY(account,kind))");
       const put = db.prepare(`INSERT INTO sync_checks VALUES(?,?,?) ON CONFLICT(account,kind)
@@ -249,5 +260,18 @@ export function syncChecks(ctx, completed = []) {
     } else if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='sync_checks'").get()) return {};
     const rows = db.prepare("SELECT kind,until FROM sync_checks WHERE account=?").all(account);
     return Object.fromEntries(rows.filter(r => scope.kinds.includes(r.kind)).map(r => [r.kind,r.until]));
+  });
+}
+
+// 复用旧库事务，纯读取绝不初始化备注表。
+export function noteTransaction(root,write,run) {
+  return database(root,write,db=>{
+    if (write) db.exec(`CREATE TABLE IF NOT EXISTS trade_notes(
+      account TEXT NOT NULL, note_id TEXT NOT NULL, revision INTEGER NOT NULL,
+      operation TEXT NOT NULL, request_hash TEXT NOT NULL, recorded_at INTEGER NOT NULL,
+      binding TEXT NOT NULL, payload TEXT NOT NULL,
+      PRIMARY KEY(account,note_id,revision), UNIQUE(account,operation))`);
+    else if (!db?.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trade_notes'").get()) return run(null);
+    return run(db,ctx=>windowFromStore(ctx.scope,ctx,{},db));
   });
 }

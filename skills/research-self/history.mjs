@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { accountKey, authorize, digest, marketKey, requireValue } from "../../service/lib/trading-data/records.mjs";
 import { blocked, preview, read, scan } from "./archive.mjs";
-import { actionKey, frozen, load, verify } from "./evidence.mjs";
+import { actionKey, readTradeNotes, frozen, load, verify } from "./evidence.mjs";
 
 const Money = Decimal.clone({precision:100});
 
@@ -34,17 +34,27 @@ export async function revisit(ctx,id,ref) {
     const {data}=item.value;
     const original=restore(ctx,data);
     const {scope}=ctx, old=data.scope;
+    const extras={};
+    const notes=[];
+    for (const saved of data.cases) {
+      if (!saved.tradeNoteRefs?.length) continue;
+      const result=readTradeNotes({...ctx,scope:old},original,{caseKey:saved.key,
+        actionKeys:saved.actions.map(a=>a.key),versions:saved.tradeNoteRefs});
+      if (!result.value) return blocked(result.reason ?? "missing_revision");
+      notes.push(...result.value);
+    }
+    if (notes.length) extras.tradeNotes=[...new Map(notes.map(n=>[n.noteId,n])).values()];
     requireValue(scope.start===old.start,"different_start");
-    if (scope.T===old.T && scope.asOf===old.asOf) return preview({original},item.gaps);
+    if (scope.T===old.T && scope.asOf===old.asOf) return preview({...extras,original},item.gaps);
     requireValue(scope.asOf>old.asOf,"later_cutoff_required");
     const corrected=await load({...ctx,scope:{...old,asOf:scope.asOf}});
     if (!corrected.value) return corrected;
-    if (scope.T===old.T) return preview({original,corrected:corrected.value},[...item.gaps,...corrected.gaps]);
+    if (scope.T===old.T) return preview({...extras,original,corrected:corrected.value},[...item.gaps,...corrected.gaps]);
     const added=await load({...ctx,scope:{...scope,start:old.T}});
     if (!added.value) return added;
     const cumulative=await load(ctx);
     if (!cumulative.value) return cumulative;
-    return preview({original,corrected:corrected.value,added:added.value,cumulative:cumulative.value},
+    return preview({...extras,original,corrected:corrected.value,added:added.value,cumulative:cumulative.value},
       [...new Set([...item.gaps,...corrected.gaps,...added.gaps,...cumulative.gaps])]);
   } catch (e) { return blocked(e.code?"unavailable":e.message); }
 }

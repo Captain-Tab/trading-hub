@@ -1,3 +1,4 @@
+import { owns } from "./accounts.mjs";
 import {
   closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync,
   readFileSync, readdirSync, unlinkSync, writeFileSync,
@@ -98,6 +99,13 @@ function reviewIssue(ctx,data,checked = new Map()) {
     if (ref) refs.set(JSON.stringify([kind,ref.id,ref.revision,ref.digest]),{kind,ref});
   }
   for (const trade of data.cases) {
+    if (trade.tradeNoteRefs?.length) {
+      if (!ctx.accountId || !owns(ctx,data.scope.account) ||
+          ctx.access?.("trade_notes",ctx.accountId,"read")!==true) return "restricted";
+      for (const ref of trade.tradeNoteRefs) {
+        if (ref.actionKeys.some(key=>ctx.notePermitted?.(key,trade.market,trade.direction,"read")===false)) return "restricted";
+      }
+    }
     for (const action of trade.actions) {
       include("plans",action.plan);
       include("strategies",action.strategy);

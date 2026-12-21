@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 404" width="1000" height="404" role="img" aria-labelledby="title desc">
+<title id="title">利好接连出现，冲高后却越收越低</title><desc id="desc">五个观察日的模拟价格。实线为收盘，虚线为最高价。后续两条分支是互斥的假设。</desc>
+<rect width="1000" height="404" rx="16" fill="#f5f7fa"/>
+<g font-family="PingFang SC, Microsoft Yahei, sans-serif" fill="#183249" font-size="18">
+<text x="36" y="45" font-size="26" font-weight="bold">利好接连出现，冲高后却越收越低</text><text x="958" y="43" text-anchor="end" fill="#566778">模拟价格  /  02</text>
+<rect x="708" y="76" width="264" height="264" fill="#e7edf4" rx="10"/>
+<path d="M70 300H690" stroke="#d7e0e6"/><text x="53" y="306" text-anchor="end" fill="#566778">144</text>
+<path d="M70 240H690" stroke="#d7e0e6"/><text x="53" y="246" text-anchor="end" fill="#566778">148</text>
+<path d="M70 180H690" stroke="#d7e0e6"/><text x="53" y="186" text-anchor="end" fill="#566778">152</text>
+<path d="M70 120H690" stroke="#d7e0e6"/><text x="53" y="126" text-anchor="end" fill="#566778">156</text>
+<polyline points="106,135 244,120 382,135 520,150 658,165" fill="none" stroke="#b34426" stroke-width="4" stroke-dasharray="8 6"/>
+<circle cx="106" cy="135" r="6" fill="#b34426"/><text x="106" y="121" fill="#b34426" text-anchor="middle" font-weight="bold">155</text>
+<circle cx="244" cy="120" r="6" fill="#b34426"/><text x="244" y="106" fill="#b34426" text-anchor="middle" font-weight="bold">156</text>
+<circle cx="382" cy="135" r="6" fill="#b34426"/><text x="382" y="121" fill="#b34426" text-anchor="middle" font-weight="bold">155</text>
+<circle cx="520" cy="150" r="6" fill="#b34426"/><text x="520" y="136" fill="#b34426" text-anchor="middle" font-weight="bold">154</text>
+<circle cx="658" cy="165" r="6" fill="#b34426"/><text x="658" y="151" fill="#b34426" text-anchor="middle" font-weight="bold">153</text>
+<polyline points="106,165 244,180 382,195 520,210 658,255" fill="none" stroke="#193855" stroke-width="4" />
+<circle cx="106" cy="165" r="6" fill="#193855"/><text x="106" y="193" fill="#193855" text-anchor="middle" font-weight="bold">153</text>
+<circle cx="244" cy="180" r="6" fill="#193855"/><text x="244" y="208" fill="#193855" text-anchor="middle" font-weight="bold">152</text>
+<circle cx="382" cy="195" r="6" fill="#193855"/><text x="382" y="223" fill="#193855" text-anchor="middle" font-weight="bold">151</text>
+<circle cx="520" cy="210" r="6" fill="#193855"/><text x="520" y="238" fill="#193855" text-anchor="middle" font-weight="bold">150</text>
+<circle cx="658" cy="255" r="6" fill="#193855"/><text x="658" y="283" fill="#193855" text-anchor="middle" font-weight="bold">147</text>
+<text x="106" y="338" text-anchor="middle" fill="#556779">第 1 天</text><text x="244" y="338" text-anchor="middle" fill="#556779">第 3 天</text><text x="382" y="338" text-anchor="middle" fill="#556779">第 5 天</text><text x="520" y="338" text-anchor="middle" fill="#556779">第 7 天</text><text x="658" y="338" text-anchor="middle" fill="#556779">第 9 天</text>
+<path d="M658 255 L771 105" stroke="#087867" stroke-width="3" fill="none" stroke-dasharray="5 5"/>
+<path d="M658 255 L771 291" stroke="#b34426" stroke-width="3" fill="none" stroke-dasharray="5 5"/>
+<text x="786" y="110" fill="#087867">突破站稳，续涨</text>
+<text x="786" y="297" fill="#b34426">反抽失败，转弱</text>
+<text x="840" y="206" text-anchor="middle" font-weight="bold">两种可能的后续</text>
+<path d="M38 377h42" stroke="#193855" stroke-width="4"/><text x="92" y="383">收盘价</text>
+<path d="M190 377h42" stroke="#b34426" stroke-width="4" stroke-dasharray="8 6"/><text x="245" y="383">最高价</text>
+<text x="958" y="383" text-anchor="end" fill="#566778">右侧为假设路径，不代表预测概率</text>
+</g></svg>

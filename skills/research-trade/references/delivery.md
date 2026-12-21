@@ -30,27 +30,12 @@
 
 ```sh
 python3 -B skills/research-trade/chart.py --plans < "$input" |
-node --input-type=module -e '
-import Decimal from "decimal.js";
-import {readFileSync} from "node:fs";
-import {risk} from "./service/lib/trading-analysis/scenarios.mjs";
-const data = JSON.parse(readFileSync(0, "utf8"));
-for (const direction of ["short", "long"]) {
-  const {entry, stop, targets = [], errors = []} = data[direction] ?? {};
-  const pct = price => new Decimal(price).minus(entry).div(entry).times(100).toFixed(2);
-  const ratios = targets.map(target => {
-    if (!entry || !stop || !target) return null;
-    try {
-      const result = risk({direction, entry, stop, target, size:"1", multiplier:"1"});
-      return {target, changePct:pct(target), rewardRisk:new Decimal(result.rewardRisk).toFixed(2)};
-    } catch (error) {
-      if (!["invalid_levels", "invalid_decimal", "zero_amount"].includes(error.message)) throw error;
-      return null;
-    }
-  });
-  console.log(JSON.stringify({direction, errors, stopPct:ratios.some(Boolean) ? pct(stop) : null, ratios}));
-}'
+node skills/research-trade/plan-risk.mjs
 ```
+
+分批时在对应方向传入与 targets 同序的 weights，如 ["0.5","0.3","0.2"]（仅为格式示例）。每项是原始总仓位的正小数，合计严格等于 1。只观察的价位放入 levels。无比例只报逐档结果，split 为空时不得推荐该分配或把最后一档倍数当整笔收益。
+
+交付时按 [退出决策](decision.md#退出决策) 写明分配依据、初始风险 split.grossLoss、全部止盈毛收益 gross 和整体 rewardRisk。partial.after 表示已完成前几档，originalStop 与 atEntry 分别为余仓按原止损与入场价退出的整笔毛损益，单位为每一单位标的，非实际账户金额。只列影响判断的路径，移至入场价需有依据且不保证净保本。已有仓位回吐仍按当前可退出价另算。
 
 ## 计时
 

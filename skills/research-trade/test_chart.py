@@ -11,6 +11,15 @@ import chart
 STEP = 900000
 
 
+def calculate(data):
+    guide = Path(chart.__file__).with_name("references") / "delivery.md"
+    command = guide.read_text().split("```sh\n")[1].split("```")[0]
+    result = subprocess.check_output(
+        ["bash", "-o", "pipefail", "-c", "input=/dev/stdin\n" + command],
+        cwd=guide.parents[3], input=json.dumps(data), text=True)
+    return list(map(json.loads, result.splitlines()))
+
+
 def fixture():
     bars = []
     for i in range(48):
@@ -129,12 +138,54 @@ class ChartTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             chart.render(data)
 
+    def test_exit_paths(self):
+        eth = dict(entry="1520", stop="1545", targets=["1495","1482","1466"],
+                   weights=["0.5","0.3","0.2"])
+        ant = dict(entry="152.60", stop="154.55", targets=["151.15","150.10","148.85"],
+                   weights=["0.3","0.4","0.3"])
+        for plan, ratio, gross, first in (
+            (eth, "1.39", "34.7", "0"),
+            (dict(eth, entry="1508.2"), "0.62", "22.9", "-11.8"),
+            (ant, "1.31", "2.56", "-0.93"),
+            (dict(eth, weights=["0.2","0.3","0.5"]), "1.74", "43.4", "-15"),
+        ):
+            with self.subTest(plan=plan):
+                short, _ = calculate(dict(short=plan))
+                self.assertEqual(short["split"]["rewardRisk"], ratio)
+                self.assertEqual(short["split"]["gross"], gross)
+                self.assertEqual(short["split"]["partial"][0]["originalStop"], first)
+                self.assertEqual(len(short["split"]["partial"]), 2)
+
+    def test_split_requires_complete_plan(self):
+        long = dict(entry="100", stop="95", targets=["105","110"], weights=["0.4","0.6"])
+        short = dict(entry="100", stop="105", targets=["95","90"])
+        for change in ({}, dict(weights=["0.5"]), dict(weights=["0.4","0.59"]),
+                       dict(weights=["0","1"]), dict(weights=None), dict(weights=["0.4","0.6"], stop=None),
+                       dict(weights=["0.4","0.6"], targets=["95","96"])):
+            with self.subTest(change=change):
+                sell, buy = calculate(dict(short=dict(short, **change), long=long))
+                self.assertIsNone(sell["split"])
+                self.assertEqual(bool(sell["errors"]), bool(change))
+                self.assertEqual(buy["split"]["rewardRisk"], "1.60")
+                self.assertEqual(buy["split"]["partial"], [dict(after=1, originalStop="-1", atEntry="2")])
+
+    def test_invalid_target_collection_only_blocks_its_side(self):
+        plans = dict(short=dict(entry="100", stop="105", targets=["95","90"], weights=["0.4","0.6"]),
+                     long=dict(entry="100", stop="95", targets=["105","110"], weights=["0.4","0.6"]))
+        expected = calculate(plans)
+        for index, side in enumerate(("short", "long")):
+            for targets in (None, "95", {}, ["95", "90", "85", "80"]):
+                with self.subTest(side=side, targets=targets):
+                    result = calculate({**plans, side: dict(plans[side], targets=targets)})
+                    self.assertTrue(result[index]["errors"])
+                    self.assertIsNone(result[index]["split"])
+                    self.assertEqual(result[index]["ratios"], [])
+                    self.assertEqual(result[1-index], expected[1-index])
+
     def test_plan_and_chart_use_same_targets(self):
         data = fixture()
         data["short"].update(entry="79.60", stop="80.30")
         data["long"].update(entry="80.80", stop="80.00")
-        guide = Path(chart.__file__).with_name("references") / "delivery.md"
-        command = guide.read_text().split("```sh\n")[1].split("```")[0]
         for target, accepted in (("81.00", False), ("79.50", False), ("78.96", False), ("77.00", True)):
             with self.subTest(target=target):
                 data["short"]["targets"] = ["79.20", "78.96", target]
@@ -143,10 +194,7 @@ class ChartTest(unittest.TestCase):
                 self.assertEqual("TP3" in report, not accepted)
                 self.assertIn("78.96  ●", report)
                 self.assertIn("●  81.40", report)
-                result = subprocess.check_output(
-                    ["bash", "-o", "pipefail", "-c", "input=/dev/stdin\n" + command],
-                    cwd=guide.parents[3], input=json.dumps(data), text=True)
-                short, long = map(json.loads, result.splitlines())
+                short, long = calculate(data)
                 self.assertEqual([bool(x) for x in short["ratios"]], [True, True, accepted])
                 self.assertTrue(all(long["ratios"]))
 

@@ -66,10 +66,13 @@ def plan_price(raw):
         return None
 
 
-def checked_plan(plan, side):
+def checked_plan(plan, side, *, strict=True):
     targets = plan.get("targets", [])
     if not isinstance(targets, list) or len(targets) >= len(STAGES):
-        raise ValueError("目标数量异常")
+        error = "目标须为列表" if not isinstance(targets, list) else "目标数量异常"
+        if strict:
+            raise ValueError(error)
+        return dict(entry=None, stop=None, targets=[], errors=[error])
     entry, stop = plan.get("entry"), plan.get("stop")
     previous = plan_price(entry)
     boundary = plan_price(stop)
@@ -96,11 +99,15 @@ def checked_plan(plan, side):
             continue
         checked.append(raw)
         previous = value
-    return dict(entry=entry, stop=stop, targets=checked, errors=errors)
+    result = dict(entry=entry, stop=stop, targets=checked, errors=errors)
+    if "weights" in plan:
+        result["weights"] = plan["weights"]
+    return result
 
 
-def plans(data):
-    return {side: checked_plan(data[side], side) for side in ("short", "long") if data.get(side)}
+def plans(data, *, strict=False):
+    return {side: checked_plan(data[side], side, strict=strict)
+            for side in ("short", "long") if data.get(side)}
 
 
 def route(plan, close, ref, checked):
@@ -135,7 +142,7 @@ def paths(data, ref, bars):
     if not bars:
         return "**B10 · 多空路径**\n\n缺收盘数据，暂不展示路径。"
     close = price(bars[-1]["c"])
-    checked = plans(data)
+    checked = plans(data, strict=True)
     sides = ("short", "long")
     routes = [route(data.get(side), close, ref, checked.get(side)) for side in sides]
     symbol = data["history"]["symbol"].split(":")[-1]

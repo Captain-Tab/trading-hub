@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 508" font-family="PingFang SC, sans-serif"><title>02   /   放大到 1 分钟</title><rect width="960" height="508" rx="16" fill="#101c2c"/>
+<text x="30" y="42" fill="#dceafa" font-size="24">02   /   放大到 1 分钟</text>
+<text x="30" y="75" fill="#9fb6cd" font-size="16">ETH   /   Hyperliquid   ·   2026-12-21   ·   北京时间（横轴为开盘时间）</text>
+<rect x="84" y="329.10000000000264" width="722" height="5.799999999994725" fill="#5ed6bc" opacity=".35"/>
+<text x="814" y="337.0" fill="#5ed6bc" font-size="16">支撑观察区</text>
+<rect x="84" y="205.30000000000132" width="722" height="4" fill="#ffc077" opacity=".35"/>
+<text x="814" y="212.30000000000132" fill="#ffc077" font-size="16">压力观察区</text>
+<text x="28" y="337.0" fill="#dceafa" font-size="16">1480</text>
+<path d="M84 332.0h722" stroke="#b8cde4" opacity=".18"/>
+<text x="28" y="279.0" fill="#dceafa" font-size="16">1482</text>
+<path d="M84 274.0h722" stroke="#b8cde4" opacity=".18"/>
+<text x="28" y="221.0" fill="#dceafa" font-size="16">1484</text>
+<path d="M84 216.0h722" stroke="#b8cde4" opacity=".18"/>
+<text x="28" y="163.0" fill="#dceafa" font-size="16">1486</text>
+<path d="M84 158.0h722" stroke="#b8cde4" opacity=".18"/>
+<path d="M96.03333333333333 213.10000000000264V134.80000000000132" stroke="#ff8383" stroke-width="1.8"/><rect x="89.03333333333333" y="137.69999999999868" width="14" height="43.5" fill="#ff8383"/>
+<text x="76.03333333333333" y="416" fill="#acbfd4" font-size="14">21:18</text>
+<path d="M120.1 210.19999999999868V146.39999999999736" stroke="#54dbc4" stroke-width="1.8"/><rect x="113.1" y="146.39999999999736" width="14" height="34.80000000000132" fill="#54dbc4"/>
+<path d="M144.16666666666666 334.89999999999736V146.39999999999736" stroke="#ff8383" stroke-width="1.8"/><rect x="137.16666666666666" y="146.39999999999736" width="14" height="188.5" fill="#ff8383"/>
+<path d="M168.23333333333335 332.0V262.39999999999736" stroke="#54dbc4" stroke-width="1.8"/><rect x="161.23333333333335" y="271.10000000000264" width="14" height="55.099999999996044" fill="#54dbc4"/>
+<path d="M192.3 288.5V201.5" stroke="#54dbc4" stroke-width="1.8"/><rect x="185.3" y="239.19999999999868" width="14" height="31.900000000003956" fill="#54dbc4"/>
+<path d="M216.36666666666667 247.89999999999736V221.80000000000132" stroke="#54dbc4" stroke-width="1.8"/><rect x="209.36666666666667" y="224.69999999999868" width="14" height="11.600000000002638" fill="#54dbc4"/>
+<path d="M240.43333333333334 245.0V221.80000000000132" stroke="#ff8383" stroke-width="1.8"/><rect x="233.43333333333334" y="227.60000000000264" width="14" height="17.399999999997362" fill="#ff8383"/>
+<text x="220.43333333333334" y="416" fill="#acbfd4" font-size="14">21:24</text>
+<path d="M264.5 259.5V224.69999999999868" stroke="#54dbc4" stroke-width="1.8"/><rect x="257.5" y="227.60000000000264" width="14" height="20.299999999994725" fill="#54dbc4"/>
+<path d="M288.56666666666666 253.69999999999868V216.0" stroke="#54dbc4" stroke-width="1.8"/><rect x="281.56666666666666" y="221.80000000000132" width="14" height="11.599999999996044" fill="#54dbc4"/>
+<path d="M312.6333333333333 247.89999999999736V207.30000000000132" stroke="#ff8383" stroke-width="1.8"/><rect x="305.6333333333333" y="221.80000000000132" width="14" height="20.30000000000132" fill="#ff8383"/>
+<path d="M336.7 239.19999999999868V201.5" stroke="#54dbc4" stroke-width="1.8"/><rect x="329.7" y="218.89999999999736" width="14" height="20.30000000000132" fill="#54dbc4"/>
+<path d="M360.76666666666665 250.80000000000132V216.0" stroke="#ff8383" stroke-width="1.8"/><rect x="353.76666666666665" y="218.89999999999736" width="14" height="31.900000000003956" fill="#ff8383"/>
+<path d="M384.8333333333333 329.10000000000264V224.69999999999868" stroke="#ff8383" stroke-width="1.8"/><rect x="377.8333333333333" y="242.10000000000264" width="14" height="43.5" fill="#ff8383"/>
+<text x="364.8333333333333" y="416" fill="#acbfd4" font-size="14">21:30</text>
+<path d="M408.9 323.3000000000013V247.89999999999736" stroke="#54dbc4" stroke-width="1.8"/><rect x="401.9" y="247.89999999999736" width="14" height="46.400000000003956" fill="#54dbc4"/>
+<path d="M432.96666666666664 259.5V227.60000000000264" stroke="#54dbc4" stroke-width="1.8"/><rect x="425.96666666666664" y="242.10000000000264" width="14" height="2.8999999999973625" fill="#54dbc4"/>
+<path d="M457.03333333333336 274.0V236.30000000000132" stroke="#ff8383" stroke-width="1.8"/><rect x="450.03333333333336" y="236.30000000000132" width="14" height="29.0" fill="#ff8383"/>
+<path d="M481.1 274.0V242.10000000000264" stroke="#54dbc4" stroke-width="1.8"/><rect x="474.1" y="250.80000000000132" width="14" height="14.5" fill="#54dbc4"/>
+<path d="M505.1666666666667 317.5V242.10000000000264" stroke="#ff8383" stroke-width="1.8"/><rect x="498.1666666666667" y="250.80000000000132" width="14" height="66.69999999999868" fill="#ff8383"/>
+<path d="M529.2333333333333 314.60000000000264V271.10000000000264" stroke="#54dbc4" stroke-width="1.8"/><rect x="522.2333333333333" y="274.0" width="14" height="34.80000000000132" fill="#54dbc4"/>
+<text x="509.23333333333335" y="416" fill="#acbfd4" font-size="14">21:36</text>
+<path d="M553.3 291.39999999999736V262.39999999999736" stroke="#ff8383" stroke-width="1.8"/><rect x="546.3" y="271.10000000000264" width="14" height="11.599999999996044" fill="#ff8383"/>
+<path d="M577.3666666666667 297.1999999999987V279.8000000000013" stroke="#54dbc4" stroke-width="1.8"/><rect x="570.3666666666667" y="279.8000000000013" width="14" height="2.8999999999973625" fill="#54dbc4"/>
+<path d="M601.4333333333333 300.10000000000264V253.69999999999868" stroke="#ff8383" stroke-width="1.8"/><rect x="594.4333333333333" y="282.6999999999987" width="14" height="2.9000000000039563" fill="#ff8383"/>
+<path d="M625.5 305.89999999999736V259.5" stroke="#54dbc4" stroke-width="1.8"/><rect x="618.5" y="276.89999999999736" width="14" height="14.5" fill="#54dbc4"/>
+<path d="M649.5666666666667 279.8000000000013V253.69999999999868" stroke="#54dbc4" stroke-width="1.8"/><rect x="642.5666666666667" y="262.39999999999736" width="14" height="5.800000000001319" fill="#54dbc4"/>
+<path d="M673.6333333333333 262.39999999999736V207.30000000000132" stroke="#54dbc4" stroke-width="1.8"/><rect x="666.6333333333333" y="224.69999999999868" width="14" height="34.80000000000132" fill="#54dbc4"/>
+<text x="653.6333333333333" y="416" fill="#acbfd4" font-size="14">21:42</text>
+<path d="M697.7 230.5V207.30000000000132" stroke="#54dbc4" stroke-width="1.8"/><rect x="690.7" y="218.89999999999736" width="14" height="5.800000000001319" fill="#54dbc4"/>
+<path d="M721.7666666666667 268.1999999999987V236.30000000000132" stroke="#ff8383" stroke-width="1.8"/><rect x="714.7666666666667" y="236.30000000000132" width="14" height="26.099999999996044" fill="#ff8383"/>
+<path d="M745.8333333333334 297.1999999999987V250.80000000000132" stroke="#ff8383" stroke-width="1.8"/><rect x="738.8333333333334" y="259.5" width="14" height="17.399999999997362" fill="#ff8383"/>
+<path d="M769.9 311.6999999999987V274.0" stroke="#ff8383" stroke-width="1.8"/><rect x="762.9" y="276.89999999999736" width="14" height="11.600000000002638" fill="#ff8383"/>
+<path d="M793.9666666666667 288.5V265.3000000000013" stroke="#ff8383" stroke-width="1.8"/><rect x="786.9666666666667" y="282.6999999999987" width="14" height="5.800000000001319" fill="#ff8383"/>
+<text x="30" y="455" fill="#dceafa" font-size="17">截至 21:47 这根收完。1484.3 是局部反弹高点，1480 附近又将迎来考验。</text>
+<text x="30" y="487" fill="#a3bbd2" font-size="14">青色收涨或平收   /   红色收跌     ·     横带标记观察位置，极窄区域加粗显示。</text>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 508" font-family="PingFang SC, sans-serif"><title>01   /   入场前的 15 分钟图</title><rect width="960" height="508" rx="16" fill="#101c2c"/>
+<text x="30" y="42" fill="#dceafa" font-size="24">01   /   入场前的 15 分钟图</text>
+<text x="30" y="75" fill="#9fb6cd" font-size="16">ETH   /   Hyperliquid   ·   2026-12-21   ·   北京时间（横轴为开盘时间）</text>
+<rect x="84" y="350.17391304347825" width="722" height="4" fill="#5ed6bc" opacity=".35"/>
+<text x="814" y="357.17391304347825" fill="#5ed6bc" font-size="16">支撑观察区</text>
+<rect x="84" y="204.6521739130429" width="722" height="10.086956521738557" fill="#ffc077" opacity=".35"/>
+<text x="814" y="214.69565217391218" fill="#ffc077" font-size="16">压力观察区</text>
+<text x="28" y="357.17391304347825" fill="#dceafa" font-size="16">1480</text>
+<path d="M84 352.17391304347825h722" stroke="#b8cde4" opacity=".18"/>
+<text x="28" y="306.7391304347826" fill="#dceafa" font-size="16">1484</text>
+<path d="M84 301.7391304347826h722" stroke="#b8cde4" opacity=".18"/>
+<text x="28" y="231.08695652173913" fill="#dceafa" font-size="16">1490</text>
+<path d="M84 226.08695652173913h722" stroke="#b8cde4" opacity=".18"/>
+<text x="28" y="180.6521739130435" fill="#dceafa" font-size="16">1494</text>
+<path d="M84 175.6521739130435h722" stroke="#b8cde4" opacity=".18"/>
+<text x="28" y="130.2173913043478" fill="#dceafa" font-size="16">1498</text>
+<path d="M84 125.21739130434783h722" stroke="#b8cde4" opacity=".18"/>
+<path d="M114.08333333333333 208.4347826086945V170.60869565217277" stroke="#ff8383" stroke-width="1.8"/><rect x="107.08333333333333" y="198.34782608695593" width="14" height="10.086956521738557" fill="#ff8383"/>
+<text x="94.08333333333333" y="416" fill="#acbfd4" font-size="14">18:45</text>
+<path d="M174.25 304.26086956521794V193.3043478260881" stroke="#ff8383" stroke-width="1.8"/><rect x="167.25" y="208.4347826086945" width="14" height="35.30434782608927" fill="#ff8383"/>
+<path d="M234.41666666666666 258.8695652173901V136.5652173913055" stroke="#54dbc4" stroke-width="1.8"/><rect x="227.41666666666666" y="188.26086956521738" width="14" height="57.99999999999886" fill="#54dbc4"/>
+<text x="214.41666666666666" y="416" fill="#acbfd4" font-size="14">19:15</text>
+<path d="M294.58333333333337 231.13043478260985V166.82608695652118" stroke="#54dbc4" stroke-width="1.8"/><rect x="287.58333333333337" y="173.13043478260812" width="14" height="15.130434782609257" fill="#54dbc4"/>
+<path d="M354.75 190.78260869565275V126.47826086956407" stroke="#54dbc4" stroke-width="1.8"/><rect x="347.75" y="146.65217391304407" width="14" height="26.478260869564053" fill="#54dbc4"/>
+<text x="334.75" y="416" fill="#acbfd4" font-size="14">19:45</text>
+<path d="M414.9166666666667 234.91304347826144V141.60869565217334" stroke="#ff8383" stroke-width="1.8"/><rect x="407.9166666666667" y="147.9130434782603" width="14" height="73.13043478260812" fill="#ff8383"/>
+<path d="M475.0833333333333 221.04347826086843V176.91304347825974" stroke="#54dbc4" stroke-width="1.8"/><rect x="468.0833333333333" y="203.39130434782666" width="14" height="17.652173913041764" fill="#54dbc4"/>
+<text x="455.0833333333333" y="416" fill="#acbfd4" font-size="14">20:15</text>
+<path d="M535.25 214.73913043478146V174.39130434782723" stroke="#ff8383" stroke-width="1.8"/><rect x="528.25" y="203.39130434782666" width="14" height="11.347826086954797" fill="#ff8383"/>
+<path d="M595.4166666666667 273.99999999999943V204.6521739130429" stroke="#ff8383" stroke-width="1.8"/><rect x="588.4166666666667" y="216.00000000000057" width="14" height="55.47826086956354" fill="#ff8383"/>
+<text x="575.4166666666667" y="416" fill="#acbfd4" font-size="14">20:45</text>
+<path d="M655.5833333333334 272.7391304347832V212.21739130434898" stroke="#54dbc4" stroke-width="1.8"/><rect x="648.5833333333334" y="247.52173913043535" width="14" height="23.95652173912876" fill="#54dbc4"/>
+<path d="M715.75 353.4347826086945V236.17391304347768" stroke="#ff8383" stroke-width="1.8"/><rect x="708.75" y="247.52173913043535" width="14" height="69.34782608695647" fill="#ff8383"/>
+<text x="695.75" y="416" fill="#acbfd4" font-size="14">21:15</text>
+<path d="M775.9166666666666 350.913043478262V297.95652173913095" stroke="#ff8383" stroke-width="1.8"/><rect x="768.9166666666666" y="313.08695652174026" width="14" height="8.826086956519475" fill="#ff8383"/>
+<text x="30" y="455" fill="#dceafa" font-size="17">两根低点接近 1480，收盘都回到其上方。最右一根在 21:45 收完。</text>
+<text x="30" y="487" fill="#a3bbd2" font-size="14">青色收涨或平收   /   红色收跌     ·     横带标记观察位置，极窄区域加粗显示。</text>
+</svg>

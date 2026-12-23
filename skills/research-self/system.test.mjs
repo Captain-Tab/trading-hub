@@ -113,3 +113,24 @@ test("07 带数量限制的禁止规则在限内与越限时遵循复盘口径",
   assert.equal(check("11"),"按当前纪律不可执行");
   assert.equal(check(undefined),"证据不足");
 });
+
+test("本人决策只临时展示已适用的语义纪律，不代判或复制到计划核对项",t=>{
+  const ctx={...local(t),ruleCoverage:"full",now:()=>1};
+  const target={account,time:10,asOf:11,action:"open"};
+  for (const [id,rule] of Object.entries({
+    entry:{action:"open"},risk:{},evidence:{},pending:{status:"candidate"},
+    other:{action:"close"},uncertain:{trigger:"事件"},ban:{action:"open",instruction:"forbid"}
+  })) {
+    assert.equal(change(ctx,"rules",{id,operationId:id,reason:"确认",body:"核对"+id,
+      data:{account,title:id,status:"active",...rule}}).phase,"committed");
+  }
+  const result=checkTrade(ctx,target);
+  assert.deepEqual(result.manual.map(item=>item.body).sort(),["核对entry","核对evidence","核对risk"]);
+  for (const item of result.manual) {
+    assert.deepEqual(result.value.find(c=>c.ref.id===item.ref.id),{ref:item.ref,result:"证据不足"});
+  }
+  assert.equal(result.value.find(c=>c.ref.id==="ban").result,"按当前纪律不可执行");
+  assert.deepEqual(checkTrade(ctx,{...target,time:1}).manual,[]);
+  assert.equal(checkTrade({...ctx,ruleCoverage:null},target).manual,undefined);
+  assert.deepEqual(checkTrade(ctx,{...target,action:"reduce"}).manual.map(c=>c.ref.id).sort(),["evidence","risk"]);
+});

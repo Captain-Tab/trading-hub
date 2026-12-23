@@ -89,6 +89,7 @@ export function checkTrade(ctx,target) {
   const certain=({data})=>applies(data,target)==="适用" && !data.exception && matchesTrigger(data,target.trigger);
   const disputed=conflicts(relevant.filter(certain),target.action,target.trigger);
   const checks=[];
+  const manual=[];
   for (const row of relevant) {
     const {data,ref,id}=row;
     if (data.trigger && target.trigger && !matchesTrigger(data,target.trigger)) continue;
@@ -97,6 +98,8 @@ export function checkTrade(ctx,target) {
     else if (certain(row)) {
       const constraint=ruleConstraint(data);
       if (constraint==="forbid") result="按当前纪律不可执行";
+      // 语义核对与可归档结果分开，避免把个人条文写入计划。
+      else if (!constraint && row.body.trim()) manual.push({ref,body:row.body});
       else if (constraint==="quantity" && target.after!=null) {
         validateLimit(target.after);
         result=new Decimal(target.after).gt(data.limit) ? "按当前纪律不可执行" : "未超数量上限";
@@ -104,5 +107,5 @@ export function checkTrade(ctx,target) {
     }
     checks.push({ref,result});
   }
-  return preview(checks,gaps);
+  return {...preview(checks,gaps),manual};
 }

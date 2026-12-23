@@ -105,7 +105,7 @@ if (loaded.phase === "preview") {
 
 ## 交易研究对接
 
-[research-trade](../research-trade/SKILL.md) 仅在评价本人交易时核对正式纪律。宿主根据本次读取范围提供 ruleCoverage，完整可读为 full，仅部分可读为 partial，未授予则省略。仍须逐条通过 access。checkTrade(ctx,target) 接受 account、market、direction、action、time、asOf 和可选的 strategyId、trigger、after。after 为预计绝对持仓数量字符串。返回的 ref 含纪律 ID、修订及摘要。存在 gaps 或权限不完整时不能据空列表判断无纪律。带 limit 的规则按绝对数量比较，含 forbid 也沿用复盘的上限语义。无条件禁止加仓单独使用 action=increase 和 instruction=forbid，不带 limit。禁止为查询预写计划。
+[research-trade](../research-trade/SKILL.md) 仅在评价本人交易时核对正式纪律。宿主根据本次读取范围提供 ruleCoverage，完整可读为 full，仅部分可读为 partial，未授予则省略。仍须逐条通过 access。checkTrade(ctx,target) 接受 account、market、direction、action、time、asOf 和可选的 strategyId、trigger、after。after 为预计绝对持仓数量字符串。返回的 ref 含纪律 ID、修订及摘要。存在 gaps 或权限不完整时不能据空列表判断无纪律。带 limit 的规则按绝对数量比较，含 forbid 也沿用复盘的上限语义。无条件禁止加仓单独使用 action=increase 和 instruction=forbid，不带 limit。禁止为查询预写计划。preview.manual 按 ref 提供适用且需人工核对的纪律正文 body，只用于本次语义核对。计划只保留 value 中的引用与核对结果，不能持久化整个预览。
 
 交易建议使用 record(ctx,input)，保留原计划字段及版本链，data.mode 为 plan。data.decision 为 candidate 时只保存候选。本人明确采纳或修改确认用 adopted，拒绝候选用 rejected，取消有效计划用 cancelled。后三者要求宿主按本次用户决定对该计划授予 confirm。previous 指向当前链尾，另在正文引用被选择的候选。拒绝或撤回候选不取消本人旧计划。禁止用 originalAt 回填这些决定。无 decision 的既有材料继续按原语义回查。计划链写入 decision 后后续修订必须继续携带该字段。保存新建议不再查纪律，带上获准的核对结果，未授权只标缺口。
 

@@ -307,6 +307,8 @@ research-agent 选择需要回答的问题和可用 Skill
 
 追问止盈时沿用原期限，入场价改变后重新计算。支撑和压力先列为观察位。Agent 说明退出依据及仓位分配理由，缺少依据时只比较假设。[分批复算](../../skills/research-trade/plan-risk.mjs) 接收 `chart.py --plans` 校验后的目标及各档占原始总仓位的比例，复用 `scenarios.mjs` 的 `risk` 和 `outcome`，对比全部止盈、部分止盈后余仓回到原止损或入场价的整笔毛损益。没有路径概率时不能据此判断策略期望收益。
 
+[同窗回放](../2026-12-19-trading-strategy-and-news.md#同窗回放)由 research-trade 判断市场状态并给出入场备选，compare.mjs 只读输入，trading-analysis/opportunities.mjs 提取信号和模拟入场，再复用 scenarios.mjs 计算结果。research-self 将未成交机会和个人实际成交分别复盘。回放不查账户、不写库、不交易。
+
 复算按多空两侧分别处理。一侧目标列表格式错误或超过三档时，仅该侧报告错误。退出比例缺失时只计算有效单档，比例不完整或合计不为 1 时暂停该侧分批计算。字符图仍严格校验目标列表。详见[分批退出验证](2026-12-18-research-trade-validation.md#2026-12-21-分批退出复算)。
 
 [交付指引](../../skills/research-trade/references/delivery.md) 在同一轮先给初步行情，再给重核后的判断，最后用本地 chart.py 从同一份公开行情快照输出 B 关键价位和 B10 阶梯式多空路径两张等宽字符图，直接展示在对话中，不生成图片。排版不访问网络、账户或研究库。开仓分析最后并列多空方案和观望条件，沿用同一份报价、触发价与目标，逐目标复用 scenarios.mjs 的 risk 计算毛盈亏比。仅查报价直接返回。

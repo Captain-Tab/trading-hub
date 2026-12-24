@@ -13,6 +13,7 @@ description: 登记和选择本人的 Hyperliquid、OKX、币安账户，管理�
 - 明确要求同步本人 Hyperliquid 合约成交和资金费到本机时，用[独立同步命令](usage.md#sync)。仅查看画像或复盘时不自动运行。
 - 查看或更新个人画像、交易经验或改进建议时，读[个人体系](references/system.md)。从 `study/self/system/profile.md` 进入，按需查看经验、建议和获准的历史复盘。
 - 查看或修改策略、纪律，读[体系](references/system.md)。
+- 复盘未成交、撤单、放弃或踏空时读[机会复盘](references/review.md#机会复盘)，不要求存在完整成交周期。
 - 记录计划、当前调整或事后说明，读[计划](references/plans.md)。
 - 分析一次操作、未平仓片段或完整交易，读[个人复盘](references/review.md)。先取本地证据，再按交易和动作核对。明确研究最新成交时按[同步说明](usage.md#sync)使用 loadLatest，授权不足不自动补取。
 - 查询漏复盘、从计划或规则反查、用新增成交检验旧判断，同样读[个人复盘](references/review.md)，从 query 或 revisit 进入。
